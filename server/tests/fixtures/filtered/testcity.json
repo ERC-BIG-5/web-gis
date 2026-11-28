@@ -1,0 +1,183 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.2,
+     41.4
+    ]
+   },
+   "properties": {
+    "id": "1000",
+    "image_name": "1000.jpg",
+    "text": "post 0",
+    "models": {
+     "Mistral-Small-3.2-24B-Instruct-2506": {
+      "nature_terms_text": [],
+      "nature_terms_images": [
+       "tree"
+      ],
+      "nature_text": false,
+      "nature_images": true,
+      "ces": {
+       "physical_recreation": true,
+       "experiential_recreation": true,
+       "scientific": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.21,
+     41.4
+    ]
+   },
+   "properties": {
+    "id": "1001",
+    "image_name": "1001.jpg",
+    "text": "post 1",
+    "models": {
+     "Mistral-Small-3.2-24B-Instruct-2506": {
+      "nature_terms_text": [],
+      "nature_terms_images": [
+       "tree"
+      ],
+      "nature_text": false,
+      "nature_images": true,
+      "ces": {
+       "physical_recreation": false,
+       "experiential_recreation": false,
+       "scientific": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.22,
+     41.4
+    ]
+   },
+   "properties": {
+    "id": "1002",
+    "image_name": "1002.jpg",
+    "text": "post 2",
+    "models": {
+     "Mistral-Small-3.2-24B-Instruct-2506": {
+      "nature_terms_text": [],
+      "nature_terms_images": [
+       "tree"
+      ],
+      "nature_text": false,
+      "nature_images": true,
+      "ces": {
+       "physical_recreation": true,
+       "experiential_recreation": false,
+       "scientific": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.23,
+     41.4
+    ]
+   },
+   "properties": {
+    "id": "1003",
+    "image_name": "1003.jpg",
+    "text": "post 3",
+    "models": {
+     "Mistral-Small-3.2-24B-Instruct-2506": {
+      "nature_terms_text": [],
+      "nature_terms_images": [
+       "tree"
+      ],
+      "nature_text": false,
+      "nature_images": true,
+      "ces": {
+       "physical_recreation": false,
+       "experiential_recreation": true,
+       "scientific": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.24,
+     41.4
+    ]
+   },
+   "properties": {
+    "id": "1004",
+    "image_name": "1004.jpg",
+    "text": "post 4",
+    "models": {
+     "Mistral-Small-3.2-24B-Instruct-2506": {
+      "nature_terms_text": [],
+      "nature_terms_images": [
+       "tree"
+      ],
+      "nature_text": false,
+      "nature_images": true,
+      "ces": {
+       "physical_recreation": true,
+       "experiential_recreation": false,
+       "scientific": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.25,
+     41.4
+    ]
+   },
+   "properties": {
+    "id": "1005",
+    "image_name": "1005.jpg",
+    "text": "post 5",
+    "models": {
+     "Mistral-Small-3.2-24B-Instruct-2506": {
+      "nature_terms_text": [],
+      "nature_terms_images": [],
+      "nature_text": false,
+      "nature_images": false,
+      "ces": {
+       "physical_recreation": false,
+       "experiential_recreation": false,
+       "scientific": false
+      }
+     }
+    }
+   }
+  }
+ ]
+}
