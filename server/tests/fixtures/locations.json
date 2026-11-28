@@ -25,6 +25,7 @@
   "locations": {
     "testcity": {
       "base_media_path": "testcity",
+      "workshop_target": 3,
       "model": "Mistral-Small-3.2-24B-Instruct-2506",
       "classification": {
         "label": "Mistral classification",

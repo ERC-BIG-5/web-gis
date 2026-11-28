@@ -1,38 +1,25 @@
-import importlib
-import shutil
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from webgis.main import create_app
+from webgis.settings import Settings
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    """TestClient on the current module-level app, pointed at fixture data.
+def client(tmp_path):
+    """TestClient on a fresh app pointed at the fixture data.
 
-    main.py does `from webgis.config import X`, so the config constants are
-    patched first and webgis.main is reloaded to re-bind them.
+    The fixture locations.json sets testcity's workshop_target to 3 (the
+    city has 6 posts); the sqlite db and images dir live in tmp_path.
     """
-    import webgis.config as config
-
-    data = tmp_path / "data"
-    filtered = data / "geo-datasets" / "filtered"
-    images = data / "images"
-    filtered.mkdir(parents=True)
-    images.mkdir()
-    shutil.copy(FIXTURES / "filtered" / "testcity.json", filtered / "testcity.json")
-    shutil.copy(FIXTURES / "locations.json", data / "locations.json")
-
-    monkeypatch.setattr(config, "DATA_ROOT", data)
-    monkeypatch.setattr(config, "FILTERED_DIR", filtered)
-    monkeypatch.setattr(config, "LOCATIONS_CONFIG_PATH", data / "locations.json")
-    monkeypatch.setattr(config, "DB_PATH", data / "validation.db")
-    monkeypatch.setattr(config, "IMAGES_DIR", images)
-    monkeypatch.setattr(config, "WEB_DIST", tmp_path / "no-web-dist")
-
-    import webgis.main as main
-
-    main = importlib.reload(main)
-    return TestClient(main.app)
+    settings = Settings(
+        data_root=FIXTURES,
+        sqlite_path=tmp_path / "v.db",
+        images_dir=tmp_path,
+        web_dist=None,
+    )
+    return TestClient(create_app(settings))

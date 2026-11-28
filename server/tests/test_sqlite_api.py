@@ -1,5 +1,8 @@
 """Pins the current sqlite-backed workshop API (frontend contract)."""
 
+import csv
+import io
+
 CASE = "testcity"
 
 
@@ -9,12 +12,9 @@ def _session(client, participant="a"):
     return r.json()
 
 
-def _make_session(client, participant="a", target=3):
-    # target comes from locations.json "workshop_target" (default 100); the
-    # fixture city has 6 posts, so set it on the reloaded module's config.
-    import webgis.main as main
-
-    main.LOCATION_CONFIG[CASE]["workshop_target"] = target
+def _make_session(client, participant="a"):
+    # target 3 comes from the fixture locations.json "workshop_target"
+    # (default 100); the fixture city has 6 posts.
     return _session(client, participant)
 
 
@@ -25,7 +25,7 @@ def _validate(client, sid, fid, **kw):
 
 
 def test_session_next_validate_done(client):
-    ses = _make_session(client, target=3)
+    ses = _make_session(client)
     assert set(ses) == {
         "session_id", "case_study", "participant", "target", "progress", "ces_values",
     }
@@ -123,11 +123,10 @@ def test_export_csv(client):
     r = client.get(f"/export/{CASE}?format=csv")
     assert r.status_code == 200
     text = r.content.decode("utf-8")
-    assert text.startswith("﻿")
-    lines = text.lstrip("﻿").splitlines()
-    header = lines[0].split(",")
-    assert {"ces_physical_recreation", "ces_experiential_recreation", "ces_scientific"} <= set(header)
-    row = dict(zip(header, lines[1].split(",")))
+    assert text.startswith("\ufeff")
+    rows = list(csv.DictReader(io.StringIO(text.removeprefix("\ufeff"))))
+    assert {"ces_physical_recreation", "ces_experiential_recreation", "ces_scientific"} <= set(rows[0])
+    row = rows[0]
     assert row["ces_physical_recreation"] == "agree"
     assert row["ces_experiential_recreation"] == "disagree"
     assert row["ces_scientific"] == "added"
