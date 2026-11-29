@@ -20,6 +20,69 @@
       "name": "scientific",
       "definition": "d",
       "examples": "e"
+    },
+    {
+      "key": "educational",
+      "short": "EDU",
+      "name": "educational",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "heritage",
+      "short": "HER",
+      "name": "heritage",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "aesthetics",
+      "short": "AES",
+      "name": "aesthetics",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "social_relations",
+      "short": "SOC",
+      "name": "social relations",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "symbolic",
+      "short": "SYM",
+      "name": "symbolic",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "sacred_religious",
+      "short": "SAC",
+      "name": "sacred / religious",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "entertainment",
+      "short": "ENT",
+      "name": "entertainment",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "existence",
+      "short": "EXI",
+      "name": "existence",
+      "definition": "d",
+      "examples": "e"
+    },
+    {
+      "key": "bequest",
+      "short": "BEQ",
+      "name": "bequest",
+      "definition": "d",
+      "examples": "e"
     }
   ],
   "locations": {
