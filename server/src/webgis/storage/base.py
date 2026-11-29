@@ -1,5 +1,6 @@
 """The Store protocol and the models/exceptions shared by all backends."""
 
+import json
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -23,6 +24,18 @@ class InvalidData(Exception):
 
 class Unauthorized(Exception):
     """The annotator token does not own the session (HTTP 401)."""
+
+
+class Busy(Exception):
+    """The store is contended right now; the client should retry (HTTP 503)."""
+
+
+def check_persistable(data: dict) -> None:
+    """Any JSON-serialisable dict is accepted; refuse the rest loudly."""
+    try:
+        json.dumps(data)
+    except (TypeError, ValueError) as e:
+        raise InvalidData(f"data is not JSON-serialisable: {e}") from None
 
 
 class Progress(BaseModel):

@@ -16,11 +16,12 @@ from webgis.storage.base import (
     Submission,
     SubmitResult,
     UnknownSession,
+    check_persistable,
     decision_status,
 )
 from webgis.profiles import get_profile
 from webgis.profiles.ces import LEGACY_SQLITE_COLUMNS
-from webgis.storage.datasets import DEFAULT_TARGET, dataset_path, load_locations, seed_for
+from webgis.storage.datasets import DEFAULT_TARGET, dataset_path, load_locations, seed_for, validate_locations
 
 
 def _now() -> str:
@@ -30,14 +31,6 @@ def _now() -> str:
 # Submission data lives in the generic JSON `data` column. Rows written before
 # that column existed keep their original dedicated columns, which are read back
 # into `data` (a NULL `data` marks such a row).
-def _check_persistable(data: dict) -> None:
-    """Any JSON-serialisable dict is accepted; refuse the rest loudly."""
-    try:
-        json.dumps(data)
-    except (TypeError, ValueError) as e:
-        raise InvalidData(f"data is not JSON-serialisable: {e}") from None
-
-
 def _data_from_row(r) -> dict:
     return json.loads(r["data"])
 
@@ -60,15 +53,7 @@ class SqliteStore:
         self.settings = settings
         self.filtered_dir = settings.filtered_dir
         self.top, self.location_config = load_locations(settings.locations_path)
-        for name, cfg in self.location_config.items():
-            get_profile(cfg.get("profile"))  # fail early on an unknown profile
-            rule = (cfg.get("evaluator") or {}).get("not_relevant")
-            if rule is not None and not (
-                isinstance(rule, dict) and "field" in rule and "value" in rule
-            ):
-                raise ValueError(
-                    f"location {name}: evaluator.not_relevant needs 'field' and 'value'"
-                )
+        validate_locations(self.location_config)
         self._dataset_cache: dict = {}
         self._init_db()
         self._migrate_db()
@@ -301,7 +286,7 @@ class SqliteStore:
         location = self.session_location(session_id, token)
         rule = self.location_config.get(location, {}).get("evaluator", {}).get("not_relevant")
         status = decision_status(sub, rule)
-        _check_persistable(sub.data)
+        check_persistable(sub.data)
         with self._db() as conn:
             upd = conn.execute(
                 "UPDATE queue SET status=? WHERE session_id=? AND feature_id=?"

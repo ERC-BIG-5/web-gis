@@ -15,6 +15,7 @@ from webgis.profiles import get_profile
 from webgis.settings import Settings
 from webgis.storage import get_store
 from webgis.storage.base import (
+    Busy,
     NotPending,
     Submission,
     InvalidData,
@@ -77,6 +78,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(NotPending, _error(409))
     app.add_exception_handler(Unauthorized, _error(401))
     app.add_exception_handler(InvalidData, _error(422))
+
+    def _busy(request: Request, exc: Exception):
+        return JSONResponse(
+            {"detail": str(exc) or "busy, retry"},
+            status_code=503,
+            headers={"Retry-After": "1"},
+        )
+
+    app.add_exception_handler(Busy, _busy)
 
     @app.get("/geo-dataset")
     def geo_dataset(location: str):
@@ -173,9 +183,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.done(session_id, read_token(request) or "")
 
     @app.get("/export/{case_study}")
-    def export(case_study: str, format: str = "csv"):
+    def export(case_study: str, format: str = "csv", history: bool = False):
         _safe_segment(case_study, "case_study")
-        rows = store.export(case_study)
+        rows = store.export(case_study, history)
         profile = get_profile(location_config.get(case_study, {}).get("profile"))
         if format == "json":
             return Response(

@@ -119,7 +119,7 @@ def test_unserialisable_data_is_invalid():
     import pytest
 
     from webgis.storage.base import InvalidData
-    from webgis.storage.sqlite_store import _check_persistable
+    from webgis.storage.base import check_persistable as _check_persistable
 
     _check_persistable({"a": [1, {"b": None}]})
     with pytest.raises(InvalidData):

@@ -2,13 +2,17 @@
 property transforms, stratified queue sampling, the annotation data model and
 the CSV export layout. Selected per location with "profile": "ces"."""
 
+import logging
 import random
+from pathlib import Path
 
 from pydantic import BaseModel, field_validator
 
 from webgis.profiles.base import Profile, csv_safe
 from webgis.storage.base import ExportRow
 from webgis.storage.datasets import queue_length
+
+logger = logging.getLogger(__name__)
 
 # queue composition (must sum to 1.0). Pools shrink gracefully if a stratum
 # has too few posts; the shortfall is topped up from the remaining posts.
@@ -159,6 +163,55 @@ class CesData(BaseModel):
         return False if v is None else v
 
 
+def _yes(value) -> bool:
+    """LLM flags arrive as bool or as "yes"/"no" strings."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("yes", "true")
+    return bool(value)
+
+
+def _first_result(record) -> dict | None:
+    results = ((record.output_data or {}).get("results")) if record is not None else None
+    return results[0] if results else None
+
+
+def models_from_records(nature, ces, model: str) -> dict:
+    """Per-model LLM output of a post, in the shape of properties.models in
+    the geo-datasets: {model: {nature_text, nature_images, nature_terms_text,
+    nature_terms_images, ces: {key: bool}}}. `nature` and `ces` are the
+    output records (or None); a missing record omits its part."""
+    out = {}
+    result = _first_result(nature)
+    if result is None:
+        logger.warning("no nature record for model %s", model)
+    else:
+        out["nature_text"] = _yes(result.get("nature_text"))
+        out["nature_images"] = _yes(result.get("nature_images"))
+        out["nature_terms_text"] = list(result.get("nature_terms_text") or [])
+        out["nature_terms_images"] = list(result.get("nature_terms_images") or [])
+    result = _first_result(ces)
+    if result is None:
+        logger.warning("no CES record for model %s", model)
+    else:
+        out["ces"] = {k: _yes(v) for k, v in (result.get("CES") or {}).items()}
+    return {model: out}
+
+
+def _feature_properties(input, suggestions, cfg):
+    """Feature properties of a flickr-style task input (Postgres store)."""
+    props = {
+        "id": input.get("id"),
+        "image_name": Path(input["url_o"]).name if input.get("url_o") else None,
+        "text": f"{input.get('title') or ''}\n{input.get('description') or ''}",
+        "tags": input.get("tags"),
+    }
+    if cfg.get("model"):
+        props["models"] = models_from_records(
+            suggestions.get("nature"), suggestions.get("ces"), cfg["model"]
+        )
+    return props
+
+
 def _transform_for(location, location_config, top):
     return transform_resolver(top["ces_values"], location_config)(location)
 
@@ -238,6 +291,7 @@ PROFILE = Profile(
     transform_for=_transform_for,
     build_queue=build_queue,
     session_extra=_session_extra,
+    feature_properties=_feature_properties,
     done_extra=_done_extra,
     csv_header=_csv_header,
     csv_row=_csv_row,

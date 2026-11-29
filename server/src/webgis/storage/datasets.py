@@ -64,6 +64,22 @@ def load_locations(path: Path) -> tuple[dict, dict]:
     return top, resolve_refs(cfg["locations"], top)
 
 
+def validate_locations(location_config: dict) -> None:
+    """Fail early on a bad location block: an unknown profile or a malformed
+    evaluator.not_relevant rule."""
+    from webgis.profiles import get_profile  # profiles import this module
+
+    for name, cfg in location_config.items():
+        get_profile(cfg.get("profile"))
+        rule = (cfg.get("evaluator") or {}).get("not_relevant")
+        if rule is not None and not (
+            isinstance(rule, dict) and "field" in rule and "value" in rule
+        ):
+            raise ValueError(
+                f"location {name}: evaluator.not_relevant needs 'field' and 'value'"
+            )
+
+
 def seed_for(case_study: str, participant: str) -> int:
     h = hashlib.sha256(f"{case_study}:{participant}".encode()).hexdigest()
     return int(h[:12], 16)
