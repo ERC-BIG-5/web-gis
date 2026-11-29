@@ -14,11 +14,4 @@ def find_project_dir(start: Path = Path(__file__)) -> Path:
 SERVER_DIR = find_project_dir()   # server/ (pyproject.toml, .env)
 ROOT = SERVER_DIR.parent          # repo root
 DATA_ROOT = ROOT / "data"
-
-DATASETS_DIR = DATA_ROOT / "geo-datasets"        # raw GeoJSON per location
-FILTERED_DIR = DATASETS_DIR / "filtered"         # what the server actually serves
-IMAGES_DIR = DATA_ROOT / "images"                # <base_media_path>/{orig,thumb}/
-LOCATIONS_CONFIG_PATH = DATA_ROOT / "locations.json"
-WORLD_GEOJSON = DATA_ROOT / "world.geojson"
-DB_PATH = DATA_ROOT / "validation.db"
 WEB_DIST = ROOT / "web" / "dist"

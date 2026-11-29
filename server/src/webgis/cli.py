@@ -12,7 +12,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from webgis.config import DATASETS_DIR, DB_PATH, FILTERED_DIR, IMAGES_DIR, LOCATIONS_CONFIG_PATH
+from webgis.settings import Settings
+
+settings = Settings()
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 console = Console()
@@ -24,9 +26,9 @@ def _main():
 
 
 def _load_config() -> dict:
-    if not LOCATIONS_CONFIG_PATH.is_file():
+    if not settings.locations_path.is_file():
         return {}
-    with LOCATIONS_CONFIG_PATH.open(encoding="utf-8") as f:
+    with settings.locations_path.open(encoding="utf-8") as f:
         return json.load(f).get("locations", {})
 
 
@@ -39,8 +41,8 @@ def _features(path: Path) -> list[dict] | None:
 
 def _image_status(features: list[dict] | None, base: str) -> tuple[str, str]:
     """(orig, thumb) cells: count on disk plus how many features lack an image."""
-    orig_dir = IMAGES_DIR / base / "orig"
-    thumb_dir = IMAGES_DIR / base / "thumb"
+    orig_dir = settings.images_dir / base / "orig"
+    thumb_dir = settings.images_dir / base / "thumb"
     cells = []
     for d in (orig_dir, thumb_dir):
         if not d.is_dir():
@@ -82,9 +84,9 @@ def list_locations():
     """
     config = _load_config()
     names = set(config)
-    for d in (DATASETS_DIR, FILTERED_DIR):
+    for d in (settings.datasets_dir, settings.filtered_dir):
         names.update(p.stem for p in d.glob("*.json"))
-    names.update(p.name for p in IMAGES_DIR.iterdir() if p.is_dir())
+    names.update(p.name for p in settings.images_dir.iterdir() if p.is_dir())
 
     table = Table(title="Locations", show_lines=False)
     table.add_column("location", style="bold")
@@ -96,8 +98,8 @@ def list_locations():
     table.add_column("thumbs", justify="right")
 
     for name in sorted(names):
-        raw = _features(DATASETS_DIR / f"{name}.json")
-        served = _features(FILTERED_DIR / f"{name}.json")
+        raw = _features(settings.datasets_dir / f"{name}.json")
+        served = _features(settings.filtered_dir / f"{name}.json")
         cfg = config.get(name)
         base = (cfg or {}).get("base_media_path", name)
         orig_cell, thumb_cell = _image_status(served or raw, base)
@@ -129,10 +131,10 @@ def annotations():
 
     - posts: distinct features that received at least one annotation.
     """
-    if not DB_PATH.is_file():
-        console.print(f"[red]no database at {DB_PATH}[/red]")
+    if not settings.sqlite_path.is_file():
+        console.print(f"[red]no database at {settings.sqlite_path}[/red]")
         raise typer.Exit(1)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(settings.sqlite_path)
     rows = conn.execute(
         """
         SELECT s.case_study,

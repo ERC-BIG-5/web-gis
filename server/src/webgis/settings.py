@@ -37,8 +37,12 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def datasets_dir(self) -> Path:
+        return self.data_root / "geo-datasets"
+
+    @property
     def filtered_dir(self) -> Path:
-        return self.data_root / "geo-datasets" / "filtered"
+        return self.datasets_dir / "filtered"
 
     @property
     def locations_path(self) -> Path:

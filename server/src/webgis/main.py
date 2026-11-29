@@ -37,7 +37,6 @@ def _under(root: Path, path: Path) -> Path:
     return normalized
 
 
-
 def _resolve_refs(obj, refs):
     if isinstance(obj, str) and obj.startswith("@"):
         key = obj[1:]
@@ -50,6 +49,7 @@ def _resolve_refs(obj, refs):
         return [_resolve_refs(v, refs) for v in obj]
     return obj
 
+
 DEFAULT_TARGET = 100        # posts each participant should validate
 QUEUE_FACTOR = 1.5          # spare posts so skips can be backfilled
 # queue composition (must sum to 1.0). Pools shrink gracefully if a stratum
@@ -60,125 +60,217 @@ SHARE_NEGATIVE = 0.2        # nature-negative posts
 POSITIVE_SHARE = 0.8        # fallback split for datasets without CES lists
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings()
-    FILTERED_DIR = settings.filtered_dir
-    IMAGES_DIR = settings.images_dir
-
-    with settings.locations_path.open(encoding="utf-8") as _f:
-        _cfg = json.load(_f)
-    CES_VALUES = _cfg["ces_values"]
-    LOCATION_CONFIG = _resolve_refs(_cfg["locations"], {"ces_values": CES_VALUES})
-
-    SHORT_TO_SNAKE = {v["short"]: v["key"] for v in CES_VALUES}
-    SNAKE_TO_SHORT = {v["key"]: v["short"] for v in CES_VALUES}
+THE_HAGUE_MODEL = "Mistral-Small-3.2-24B-Instruct-2506"
 
 
-    def _ces_short(ces_list):
-        return " ".join(SNAKE_TO_SHORT.get(k, k) for k in ces_list)
-
-    THE_HAGUE_MODEL = "Mistral-Small-3.2-24B-Instruct-2506"
+def _ces_short(ces_list, snake_to_short):
+    return " ".join(snake_to_short.get(k, k) for k in ces_list)
 
 
-    def _make_model_transform(model_name):
-        """Flatten props for datasets that store per-model LLM output under
-        properties.models[<model_name>] (the_hague style)."""
+def _make_model_transform(model_name, snake_to_short):
+    """Flatten props for datasets that store per-model LLM output under
+    properties.models[<model_name>] (the_hague style)."""
 
-        def _flatten(props):
-            model = props.get("models", {}).get(model_name, {})
-            out = {k: v for k, v in props.items() if k != "models"}
-            nat_text = bool(model.get("nature_text"))
-            nat_img = bool(model.get("nature_images"))
-            out["nature_text"] = nat_text
-            out["nature_images"] = nat_img
-            nature = []
-            if nat_text:
-                nature.append("text")
-            if nat_img:
-                nature.append("images")
-            out["nature"] = nature
-            out["nature_terms_text"] = model.get("nature_terms_text", [])
-            out["nature_terms_images"] = model.get("nature_terms_images", [])
-            ces_dict = model.get("ces", {})
-            out["ces"] = [k for k, v in ces_dict.items() if v]
-            out["ces_short"] = _ces_short(out["ces"])
-            return out
+    def _flatten(props):
+        model = props.get("models", {}).get(model_name, {})
+        out = {k: v for k, v in props.items() if k != "models"}
+        nat_text = bool(model.get("nature_text"))
+        nat_img = bool(model.get("nature_images"))
+        out["nature_text"] = nat_text
+        out["nature_images"] = nat_img
+        nature = []
+        if nat_text:
+            nature.append("text")
+        if nat_img:
+            nature.append("images")
+        out["nature"] = nature
+        out["nature_terms_text"] = model.get("nature_terms_text", [])
+        out["nature_terms_images"] = model.get("nature_terms_images", [])
+        ces_dict = model.get("ces", {})
+        out["ces"] = [k for k, v in ces_dict.items() if v]
+        out["ces_short"] = _ces_short(out["ces"], snake_to_short)
+        return out
 
-        return _flatten
-
-
-    _flatten_the_hague = _make_model_transform(THE_HAGUE_MODEL)
+    return _flatten
 
 
-    def _flatten_barcelona(props):
+def _make_barcelona_transform(short_to_snake, snake_to_short):
+    def _flatten(props):
         out = dict(props)
         ces = props.get("ces")
         if isinstance(ces, str):
-            out["ces"] = [SHORT_TO_SNAKE.get(ces, ces)]
-        out["ces_short"] = _ces_short(out.get("ces", []))
+            out["ces"] = [short_to_snake.get(ces, ces)]
+        out["ces_short"] = _ces_short(out.get("ces", []), snake_to_short)
         return out
 
+    return _flatten
 
-    TRANSFORMS = {
-        "the_hague": _flatten_the_hague,
-        "barcelona": _flatten_barcelona,
+
+def _transform_resolver(ces_values, location_config):
+    """Return transform_for(location): the explicit transform, or a generic
+    one when locations.json declares a "model" key for the case study, so new
+    case studies need no code edits."""
+    short_to_snake = {v["short"]: v["key"] for v in ces_values}
+    snake_to_short = {v["key"]: v["short"] for v in ces_values}
+    explicit = {
+        "the_hague": _make_model_transform(THE_HAGUE_MODEL, snake_to_short),
+        "barcelona": _make_barcelona_transform(short_to_snake, snake_to_short),
+    }
+
+    def transform_for(location):
+        t = explicit.get(location)
+        if t:
+            return t
+        model = location_config.get(location, {}).get("model")
+        if model:
+            return _make_model_transform(model, snake_to_short)
+        return None
+
+    return transform_for
+
+
+def _load_locations(path: Path):
+    """(ces_values, location_config) from locations.json, @refs resolved."""
+    with path.open(encoding="utf-8") as f:
+        cfg = json.load(f)
+    ces_values = cfg["ces_values"]
+    return ces_values, _resolve_refs(cfg["locations"], {"ces_values": ces_values})
+
+
+def _seed_for(case_study: str, participant: str) -> int:
+    h = hashlib.sha256(f"{case_study}:{participant}".encode()).hexdigest()
+    return int(h[:12], 16)
+
+
+def _build_queue(ds: dict, seed: int, target: int) -> list[str]:
+    ids = ds["order"]
+    qlen = min(len(ids), math.ceil(target * QUEUE_FACTOR))
+    rng = random.Random(seed)
+
+    def props(fid):
+        return ds["by_id"][fid]["properties"]
+
+    def is_positive(fid):
+        p = props(fid)
+        return bool(p.get("nature_text")) or bool(p.get("nature_images"))
+
+    def has_ces(fid):
+        return bool(props(fid).get("ces"))
+
+    has_flags = "nature_text" in props(ids[0]) if ids else False
+    if has_flags:
+        ces_pool = [f for f in ids if has_ces(f)]
+        pos_pool = [f for f in ids if is_positive(f) and not has_ces(f)]
+        neg_pool = [f for f in ids if not is_positive(f) and not has_ces(f)]
+        if ces_pool:
+            # stratified: CES-bearing / nature-positive-no-CES / negative,
+            # topping up from the other pools when one is too small
+            want = [
+                (ces_pool, round(qlen * SHARE_CES)),
+                (pos_pool, round(qlen * SHARE_POS_NO_CES)),
+                (neg_pool, round(qlen * SHARE_NEGATIVE)),
+            ]
+            sample, remaining = [], []
+            for pool, n in want:
+                take = min(len(pool), n)
+                picked = rng.sample(pool, take)
+                sample.extend(picked)
+                remaining.extend(f for f in pool if f not in set(picked))
+            shortfall = qlen - len(sample)
+            if shortfall > 0 and remaining:
+                sample.extend(rng.sample(remaining, min(shortfall, len(remaining))))
+            rng.shuffle(sample)
+            return sample
+        pos = [f for f in ids if is_positive(f)]
+        neg = [f for f in ids if not is_positive(f)]
+        if pos and neg:
+            n_pos = min(len(pos), round(qlen * POSITIVE_SHARE))
+            n_neg = min(len(neg), qlen - n_pos)
+            n_pos = min(len(pos), qlen - n_neg)
+            sample = rng.sample(pos, n_pos) + rng.sample(neg, n_neg)
+            rng.shuffle(sample)
+            return sample
+    return rng.sample(ids, qlen)
+
+
+def _csv_safe(value):
+    """Neutralise spreadsheet formula injection: a cell starting with = + - @
+    (or tab/CR) is executed by Excel/LibreOffice when the CSV is opened."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _progress(conn, session_id: int) -> dict:
+    ses = conn.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+    if ses is None:
+        raise HTTPException(status_code=404, detail="unknown session")
+    rows = conn.execute(
+        "SELECT status, COUNT(*) AS n FROM queue WHERE session_id=? GROUP BY status",
+        (session_id,),
+    ).fetchall()
+    counts = {r["status"]: r["n"] for r in rows}
+    validated = counts.get("validated", 0) + counts.get("not_relevant", 0)
+    created = datetime.fromisoformat(ses["created_at"])
+    elapsed_s = int((datetime.now(timezone.utc) - created).total_seconds())
+    return {
+        "validated": validated,
+        "skipped": counts.get("skipped", 0),
+        "pending": counts.get("pending", 0),
+        "target": ses["target"],
+        "elapsed_s": elapsed_s,
     }
 
 
-    def _transform_for(location):
-        """Explicit transform, or a generic one when locations.json declares a
-        "model" key for the case study, so new case studies need no code edits."""
-        t = TRANSFORMS.get(location)
-        if t:
-            return t
-        model = LOCATION_CONFIG.get(location, {}).get("model")
-        if model:
-            return _make_model_transform(model)
-        return None
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    filtered_dir = settings.filtered_dir
+    images_dir = settings.images_dir
+    ces_values, location_config = _load_locations(settings.locations_path)
+    transform_for = _transform_resolver(ces_values, location_config)
 
     # No interactive API docs: the app has no authentication, so do not advertise routes.
     app = FastAPI(root_path=settings.base_path, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
-    app.state.ces_values = CES_VALUES
-    app.state.location_config = LOCATION_CONFIG
-    app.mount("/images", StaticFiles(directory=IMAGES_DIR), name="images")
-
+    app.state.ces_values = ces_values
+    app.state.location_config = location_config
+    app.mount("/images", StaticFiles(directory=images_dir), name="images")
 
     @app.get("/geo-dataset")
     def geo_dataset(location: str):
         _safe_segment(location, "location")
-        path = _under(FILTERED_DIR, FILTERED_DIR / f"{location}.json")
+        path = _under(filtered_dir, filtered_dir / f"{location}.json")
         if not path.is_file():
             raise HTTPException(status_code=404, detail=f"unknown location: {location}")
         with path.open(encoding="utf-8") as f:
             data = json.load(f)
-        transform = _transform_for(location)
+        transform = transform_for(location)
         if transform:
             for feat in data["features"]:
                 feat["properties"] = transform(feat["properties"])
-        config = LOCATION_CONFIG.get(location, {})
+        config = location_config.get(location, {})
         for key in ("classification", "base_media_path", "popup_fields", "evaluator"):
             if key in config:
                 data[key] = config[key]
         return data
 
-
     @app.get("/locations")
     def locations():
-        return sorted(p.stem for p in FILTERED_DIR.glob("*.json"))
-
+        return sorted(p.stem for p in filtered_dir.glob("*.json"))
 
     @app.get("/evaluate")
     def evaluate(id: str):
         print(f"[evaluate] id={id}")
         return {"id": id, "status": "logged"}
 
-
     @app.post("/evaluate")
     async def evaluate_post(payload: dict):
         print(f"[evaluate] POST {payload}")
         return {"status": "logged", "received": payload}
-
 
     @app.get("/world")
     def world():
@@ -186,13 +278,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with path.open(encoding="utf-8") as f:
             return json.load(f)
 
-
     @app.get("/scaled")
     def scaled(base: str, name: str, max_side: int = 400):
         _safe_segment(base, "base")
         _safe_segment(name, "name")
         max_side = max(16, min(max_side, 2000))
-        path = _under(IMAGES_DIR, IMAGES_DIR / base / "orig" / name)
+        path = _under(images_dir, images_dir / base / "orig" / name)
         if not path.is_file():
             raise HTTPException(status_code=404, detail=f"missing image: {path.name}")
         with Image.open(path) as img:
@@ -201,7 +292,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             buf = BytesIO()
             img.save(buf, format="JPEG", quality=85)
         return Response(buf.getvalue(), media_type="image/jpeg")
-
 
     # ---------------------------------------------------------------------------
     # Workshop validation mode
@@ -213,7 +303,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA foreign_keys=ON")
         return conn
-
 
     def _init_db():
         with _db() as conn:
@@ -249,9 +338,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 """
             )
 
-
     _init_db()
-
 
     def _migrate_db():
         with _db() as conn:
@@ -263,23 +350,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if "indoor" not in cols:
                 conn.execute("ALTER TABLE validations ADD COLUMN indoor INTEGER DEFAULT 0")
 
-
     _migrate_db()
 
-    _dataset_cache: dict = {}
-
+    dataset_cache: dict = {}
 
     def _dataset(location: str):
         """Load, transform and index a case study's features (cached)."""
-        if location in _dataset_cache:
-            return _dataset_cache[location]
+        if location in dataset_cache:
+            return dataset_cache[location]
         _safe_segment(location, "location")
-        path = _under(FILTERED_DIR, FILTERED_DIR / f"{location}.json")
+        path = _under(filtered_dir, filtered_dir / f"{location}.json")
         if not path.is_file():
             raise HTTPException(status_code=404, detail=f"unknown location: {location}")
         with path.open(encoding="utf-8") as f:
             data = json.load(f)
-        transform = _transform_for(location)
+        transform = transform_for(location)
         by_id, order = {}, []
         for i, feat in enumerate(data["features"]):
             props = feat["properties"]
@@ -292,101 +377,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "properties": props,
             }
             order.append(fid)
-        base = LOCATION_CONFIG.get(location, {}).get("base_media_path", location)
+        base = location_config.get(location, {}).get("base_media_path", location)
         entry = {"by_id": by_id, "order": order, "base_media_path": base}
-        _dataset_cache[location] = entry
+        dataset_cache[location] = entry
         return entry
-
-
-    def _seed_for(case_study: str, participant: str) -> int:
-        h = hashlib.sha256(f"{case_study}:{participant}".encode()).hexdigest()
-        return int(h[:12], 16)
-
-
-    def _build_queue(location: str, seed: int, target: int) -> list[str]:
-        ds = _dataset(location)
-        ids = ds["order"]
-        qlen = min(len(ids), math.ceil(target * QUEUE_FACTOR))
-        rng = random.Random(seed)
-
-        def props(fid):
-            return ds["by_id"][fid]["properties"]
-
-        def is_positive(fid):
-            p = props(fid)
-            return bool(p.get("nature_text")) or bool(p.get("nature_images"))
-
-        def has_ces(fid):
-            return bool(props(fid).get("ces"))
-
-        has_flags = "nature_text" in props(ids[0]) if ids else False
-        if has_flags:
-            ces_pool = [f for f in ids if has_ces(f)]
-            pos_pool = [f for f in ids if is_positive(f) and not has_ces(f)]
-            neg_pool = [f for f in ids if not is_positive(f) and not has_ces(f)]
-            if ces_pool:
-                # stratified: CES-bearing / nature-positive-no-CES / negative,
-                # topping up from the other pools when one is too small
-                want = [
-                    (ces_pool, round(qlen * SHARE_CES)),
-                    (pos_pool, round(qlen * SHARE_POS_NO_CES)),
-                    (neg_pool, round(qlen * SHARE_NEGATIVE)),
-                ]
-                sample, remaining = [], []
-                for pool, n in want:
-                    take = min(len(pool), n)
-                    picked = rng.sample(pool, take)
-                    sample.extend(picked)
-                    remaining.extend(f for f in pool if f not in set(picked))
-                shortfall = qlen - len(sample)
-                if shortfall > 0 and remaining:
-                    sample.extend(rng.sample(remaining, min(shortfall, len(remaining))))
-                rng.shuffle(sample)
-                return sample
-            pos = [f for f in ids if is_positive(f)]
-            neg = [f for f in ids if not is_positive(f)]
-            if pos and neg:
-                n_pos = min(len(pos), round(qlen * POSITIVE_SHARE))
-                n_neg = min(len(neg), qlen - n_pos)
-                n_pos = min(len(pos), qlen - n_neg)
-                sample = rng.sample(pos, n_pos) + rng.sample(neg, n_neg)
-                rng.shuffle(sample)
-                return sample
-        return rng.sample(ids, qlen)
-
-
-    def _csv_safe(value):
-        """Neutralise spreadsheet formula injection: a cell starting with = + - @
-        (or tab/CR) is executed by Excel/LibreOffice when the CSV is opened."""
-        if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
-            return "'" + value
-        return value
-
-
-    def _now() -> str:
-        return datetime.now(timezone.utc).isoformat()
-
-
-    def _progress(conn, session_id: int) -> dict:
-        ses = conn.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
-        if ses is None:
-            raise HTTPException(status_code=404, detail="unknown session")
-        rows = conn.execute(
-            "SELECT status, COUNT(*) AS n FROM queue WHERE session_id=? GROUP BY status",
-            (session_id,),
-        ).fetchall()
-        counts = {r["status"]: r["n"] for r in rows}
-        validated = counts.get("validated", 0) + counts.get("not_relevant", 0)
-        created = datetime.fromisoformat(ses["created_at"])
-        elapsed_s = int((datetime.now(timezone.utc) - created).total_seconds())
-        return {
-            "validated": validated,
-            "skipped": counts.get("skipped", 0),
-            "pending": counts.get("pending", 0),
-            "target": ses["target"],
-            "elapsed_s": elapsed_s,
-        }
-
 
     @app.post("/session")
     def create_session(payload: dict):
@@ -396,7 +390,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="case_study and participant required")
         _dataset(case_study)  # validates the case study exists
         target = int(
-            LOCATION_CONFIG.get(case_study, {}).get("workshop_target", DEFAULT_TARGET)
+            location_config.get(case_study, {}).get("workshop_target", DEFAULT_TARGET)
         )
         with _db() as conn:
             row = conn.execute(
@@ -411,7 +405,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     (case_study, participant, seed, target, _now()),
                 )
                 session_id = cur.lastrowid
-                queue = _build_queue(case_study, seed, target)
+                queue = _build_queue(_dataset(case_study), seed, target)
                 conn.executemany(
                     "INSERT INTO queue (session_id, position, feature_id) VALUES (?,?,?)",
                     [(session_id, i, fid) for i, fid in enumerate(queue)],
@@ -425,9 +419,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "participant": participant,
             "target": prog["target"],
             "progress": prog,
-            "ces_values": CES_VALUES,
+            "ces_values": ces_values,
         }
-
 
     @app.get("/session/{session_id}/next")
     def session_next(session_id: int):
@@ -469,7 +462,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "base_media_path": ds["base_media_path"],
             "progress": prog,
         }
-
 
     @app.post("/session/{session_id}/validate")
     def session_validate(session_id: int, payload: dict):
@@ -515,7 +507,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             prog = _progress(conn, session_id)
         return {"status": status, "progress": prog}
-
 
     @app.post("/session/{session_id}/back")
     def session_back(session_id: int):
@@ -565,12 +556,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         }
 
-
     @app.get("/session/{session_id}/progress")
     def session_progress(session_id: int):
         with _db() as conn:
             return _progress(conn, session_id)
-
 
     @app.get("/session/{session_id}/done")
     def session_done(session_id: int):
@@ -604,7 +593,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             )
         return {"type": "FeatureCollection", "features": feats}
-
 
     @app.get("/export/{case_study}")
     def export(case_study: str, format: str = "csv"):
@@ -644,7 +632,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 },
             )
         buf = io.StringIO()
-        ces_cols = [v["key"] for v in CES_VALUES]
+        ces_cols = [v["key"] for v in ces_values]
         writer = csv.writer(buf)
         writer.writerow(
             ["case_study", "participant", "session_id", "feature_id",
@@ -689,7 +677,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
-
     @app.get("/facilitator/summary")
     def facilitator_summary():
         with _db() as conn:
@@ -715,12 +702,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
         return out
 
-
     if settings.web_dist is not None and settings.web_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
     return app
 
 
+# uvicorn loads "webgis.main:app" through this lazy attribute; keep it.
 _app = None
 
 
