@@ -164,3 +164,19 @@ def test_legacy_rows_are_read_into_data(tmp_path):
         "location_incorrect": True,
         "indoor": False,
     }
+
+
+def test_ces_transform_is_selected_by_location_config():
+    from webgis.profiles.ces import transform_resolver
+
+    values = [{"key": "aesthetics", "short": "AES"}]
+    cfg = {
+        "short": {"ces_format": "short"},
+        "nested": {"model": "m"},
+        "none": {},
+    }
+    tf = transform_resolver(values, cfg)
+    assert tf("none") is None and tf("missing") is None
+    assert tf("short")({"ces": "AES"}) == {"ces": ["aesthetics"], "ces_short": "AES"}
+    out = tf("nested")({"models": {"m": {"ces": {"aesthetics": True}}}})
+    assert out["ces"] == ["aesthetics"] and out["ces_short"] == "AES"

@@ -18,16 +18,13 @@ SHARE_NEGATIVE = 0.2        # nature-negative posts
 POSITIVE_SHARE = 0.8        # fallback split for datasets without CES lists
 
 
-THE_HAGUE_MODEL = "Mistral-Small-3.2-24B-Instruct-2506"
-
-
 def ces_short(ces_list, snake_to_short):
     return " ".join(snake_to_short.get(k, k) for k in ces_list)
 
 
 def make_model_transform(model_name, snake_to_short):
     """Flatten props for datasets that store per-model LLM output under
-    properties.models[<model_name>] (the_hague style)."""
+    properties.models[<model_name>] (one nested dict per LLM)."""
 
     def _flatten(props):
         model = props.get("models", {}).get(model_name, {})
@@ -52,7 +49,7 @@ def make_model_transform(model_name, snake_to_short):
     return _flatten
 
 
-def make_barcelona_transform(short_to_snake, snake_to_short):
+def make_short_code_transform(short_to_snake, snake_to_short):
     def _flatten(props):
         out = dict(props)
         ces = props.get("ces")
@@ -65,23 +62,18 @@ def make_barcelona_transform(short_to_snake, snake_to_short):
 
 
 def transform_resolver(ces_values, location_config):
-    """Return transform_for(location): the explicit transform, or a generic
-    one when locations.json declares a "model" key for the case study, so new
-    case studies need no code edits."""
+    """Return transform_for(location), selected by the location's config block:
+    "model" flattens properties.models[<model>]; "ces_format": "short" maps a
+    single short CES code to the key list. Neither key means no transform."""
     short_to_snake = {v["short"]: v["key"] for v in ces_values}
     snake_to_short = {v["key"]: v["short"] for v in ces_values}
-    explicit = {
-        "the_hague": make_model_transform(THE_HAGUE_MODEL, snake_to_short),
-        "barcelona": make_barcelona_transform(short_to_snake, snake_to_short),
-    }
 
     def transform_for(location):
-        t = explicit.get(location)
-        if t:
-            return t
-        model = location_config.get(location, {}).get("model")
-        if model:
-            return make_model_transform(model, snake_to_short)
+        cfg = location_config.get(location, {})
+        if cfg.get("ces_format") == "short":
+            return make_short_code_transform(short_to_snake, snake_to_short)
+        if cfg.get("model"):
+            return make_model_transform(cfg["model"], snake_to_short)
         return None
 
     return transform_for
