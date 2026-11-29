@@ -171,7 +171,8 @@ def _yes(value) -> bool:
 
 
 def _first_result(record) -> dict | None:
-    results = ((record.output_data or {}).get("results")) if record is not None else None
+    """First result of a suggestion's output data (a plain dict, or None)."""
+    results = (record.get("results")) if record else None
     return results[0] if results else None
 
 
@@ -179,7 +180,7 @@ def models_from_records(nature, ces, model: str) -> dict:
     """Per-model LLM output of a post, in the shape of properties.models in
     the geo-datasets: {model: {nature_text, nature_images, nature_terms_text,
     nature_terms_images, ces: {key: bool}}}. `nature` and `ces` are the
-    output records (or None); a missing record omits its part."""
+    records' output_data dicts (or None); a missing record omits its part."""
     out = {}
     result = _first_result(nature)
     if result is None:

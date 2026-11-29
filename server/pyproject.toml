@@ -33,6 +33,7 @@ build-backend = "uv_build"
 dev = [
     "httpx",
     "pytest",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.pytest.ini_options]

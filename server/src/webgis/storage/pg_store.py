@@ -6,11 +6,12 @@ id, an annotator is a token (annotator_token), feature_id is the ppitem id.
 Content-specific feature building lives in the location's Profile.
 """
 
+import copy
+import logging
 import threading
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
-from tools.project_logging import get_logger
 
 from big5_databases.databases import annotation_runs as ar
 from big5_databases.databases.meta_database import MetaDatabase
@@ -36,7 +37,7 @@ from webgis.storage.base import (
 )
 from webgis.storage.datasets import DEFAULT_TARGET, load_locations, validate_locations
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # keys the store adds to the stored data; not handed back to the form
 _STORE_KEYS = ("status", "feature_id")
@@ -48,7 +49,6 @@ class PgStore:
         self.top, self.location_config = load_locations(settings.locations_path)
         validate_locations(self.location_config)
         self.meta = meta or MetaDatabase()
-        self._participants: dict[str, str] = {}  # token -> participant name
         self._cache: dict[str, dict] = {}
         self._lock = threading.Lock()
         self._setups: dict[str, str] = {}  # location -> setup name (existing ones)
@@ -105,6 +105,12 @@ class PgStore:
             entry = self._cache.get(location)
             if entry is None:
                 tasks = ar.load_tasks(session, setup)
+                for t in tasks:
+                    # plain data: ORM records are detached once the session closes
+                    t.suggestions = {
+                        role: copy.deepcopy(rec.output_data) if rec is not None else None
+                        for role, rec in t.suggestions.items()
+                    }
                 entry = {
                     "order": [t.ppitem_id for t in tasks],
                     "tasks": {t.ppitem_id: t for t in tasks},
@@ -139,12 +145,19 @@ class PgStore:
             entry["features"][ppitem_id] = feature
         return feature
 
-    def _target(self, location: str, total: int, target: int | None = None) -> int:
+    @staticmethod
+    def _token_info(run, token: str) -> dict:
+        """Persisted per-token data {participant, target} (run.info["tokens"])."""
+        return ((run.info or {}).get("tokens") or {}).get(token) or {}
+
+    def _target(self, location: str, total: int, run=None, token: str | None = None) -> int:
+        """The token's requested target when stored, else the location's; capped at the total."""
+        target = self._token_info(run, token).get("target") if run is not None else None
         if target is None:
             target = int(
                 self.location_config.get(location, {}).get("workshop_target", DEFAULT_TARGET)
             )
-        return min(target, total)
+        return min(int(target), total)
 
     def _progress(self, session, location: str, setup, run, token: str) -> Progress:
         rows = ar.current_annotations(session, run, token)
@@ -161,7 +174,7 @@ class PgStore:
             validated=validated,
             skipped=skipped,
             pending=max(total - len(rows), 0),
-            target=self._target(location, total),
+            target=self._target(location, total, run, token),
             elapsed_s=elapsed,
         )
 
@@ -195,10 +208,18 @@ class PgStore:
         with self._session() as session:
             setup = self._setup(session, location)
             run = ar.get_or_create_setup_run(session, setup)
-            self._participants[token] = participant
-            prog = self._progress(session, location, setup, run, token)
+            # lock the run row: concurrent sessions update run.info read-modify-write
+            session.execute(select(PgRun.id).where(PgRun.id == run.id).with_for_update())
+            session.refresh(run)
+            info = dict(run.info or {})
+            tokens = dict(info.get("tokens") or {})
+            entry = dict(tokens.get(token) or {})
+            entry["participant"] = participant
             if target is not None:
-                prog.target = self._target(location, len(setup.config["ppitem_ids"]), target)
+                entry["target"] = int(target)
+            tokens[token] = entry
+            run.info = {**info, "tokens": tokens}
+            prog = self._progress(session, location, setup, run, token)
             session_id = str(run.id)
         return SessionInfo(
             session_id=session_id,
@@ -262,7 +283,7 @@ class PgStore:
                     token,
                     ppitem_id,
                     data,
-                    self._participants.get(token, token),
+                    self._token_info(run, token).get("participant") or token,
                     comment=sub.comment,
                     skipped_reason=sub.skipped_reason,
                     elapsed_ms=elapsed,
@@ -315,24 +336,23 @@ class PgStore:
         with self._session() as session:
             location, setup, run = self._context(session, session_id, token)
             entry = self._entry(session, location, setup)
-            rows = ar.current_annotations(session, run, token)
-        profile = self._profile(location)
-        feats = []
-        for r in rows:
-            if r.skipped_reason is not None or r.ppitem_id not in entry["tasks"]:
-                continue
-            f = self._feature(location, entry, r.ppitem_id)
-            feats.append(
-                {
-                    "type": "Feature",
-                    "geometry": f["geometry"],
-                    "properties": {
-                        "id": str(r.ppitem_id),
-                        "status": r.data.get("status", "validated"),
-                        **profile.done_extra(f["properties"]),
-                    },
-                }
-            )
+            profile = self._profile(location)
+            feats = []
+            for r in ar.current_annotations(session, run, token):
+                if r.skipped_reason is not None or r.ppitem_id not in entry["tasks"]:
+                    continue
+                f = self._feature(location, entry, r.ppitem_id)
+                feats.append(
+                    {
+                        "type": "Feature",
+                        "geometry": f["geometry"],
+                        "properties": {
+                            "id": str(r.ppitem_id),
+                            "status": r.data.get("status", "validated"),
+                            **profile.done_extra(f["properties"]),
+                        },
+                    }
+                )
         return {"type": "FeatureCollection", "features": feats}
 
     def export(self, location: str, history: bool = False) -> list[ExportRow]:
@@ -382,7 +402,7 @@ class PgStore:
                 ).scalar_one_or_none()
                 if run is None:
                     continue
-                target = self._target(location, len(setup.config["ppitem_ids"]))
+                total = len(setup.config["ppitem_ids"])
                 first = dict(
                     session.execute(
                         select(PgAnnotation.annotator_token, func.min(PgAnnotation.created_at))
@@ -397,12 +417,12 @@ class PgStore:
                         {
                             "session_id": r.annotator_token,
                             "case_study": location,
-                            "participant": r.annotator,
+                            "participant": None,
                             "validated": 0,
                             "not_relevant": 0,
                             "skipped": 0,
                             "claimed": 0,
-                            "target": target,
+                            "target": self._target(location, total, run, r.annotator_token),
                             "last_activity": None,
                             "created_at": first[r.annotator_token].isoformat(),
                         },
@@ -410,6 +430,8 @@ class PgStore:
                     if r.status == ar.CLAIM_STATUS:
                         s["claimed"] += 1
                         continue
+                    if s["participant"] is None:  # newest non-claim row: claims carry the token
+                        s["participant"] = r.annotator
                     if r.skipped_reason is not None:
                         s["skipped"] += 1
                     else:
@@ -420,5 +442,9 @@ class PgStore:
                     t = r.created_at.isoformat()
                     if s["last_activity"] is None or t > s["last_activity"]:
                         s["last_activity"] = t
+                for tok, s in per.items():
+                    s["participant"] = (
+                        self._token_info(run, tok).get("participant") or s["participant"] or tok
+                    )
                 out.extend(per.values())
         return out
