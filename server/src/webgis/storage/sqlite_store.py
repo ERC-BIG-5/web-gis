@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from webgis.settings import Settings
 from webgis.storage.base import (
     BackResult,
+    InvalidData,
     ExportRow,
     NextItem,
     NotPending,
@@ -30,8 +31,24 @@ def _now() -> str:
 _PREVIOUS_KEYS = ("ces_judgments", "location_incorrect", "indoor")
 
 
+_LEGACY_KEYS = ("nature_elements", "ces_judgments", "location_incorrect", "indoor")
+
+
+def _check_persistable(data: dict) -> None:
+    """The legacy store only persists its own columns; refuse the rest loudly."""
+    unknown = sorted(set(data) - set(_LEGACY_KEYS))
+    if unknown:
+        raise InvalidData(f"sqlite store cannot persist data keys: {', '.join(unknown)}")
+    for key in ("nature_elements", "location_incorrect", "indoor"):
+        if isinstance(data.get(key), (dict, list)):
+            raise InvalidData(f"sqlite store needs a scalar for {key}")
+    if not isinstance(data.get("ces_judgments") or {}, dict):
+        raise InvalidData("sqlite store needs an object for ces_judgments")
+
+
 def _data_to_columns(data: dict) -> tuple:
     """(nature_elements, ces_judgments json, location_incorrect, indoor)"""
+    _check_persistable(data)
     return (
         data.get("nature_elements"),
         json.dumps(data.get("ces_judgments") or {}),
@@ -54,8 +71,15 @@ class SqliteStore:
         self.settings = settings
         self.filtered_dir = settings.filtered_dir
         self.top, self.location_config = load_locations(settings.locations_path)
-        for cfg in self.location_config.values():
+        for name, cfg in self.location_config.items():
             get_profile(cfg.get("profile"))  # fail early on an unknown profile
+            rule = (cfg.get("evaluator") or {}).get("not_relevant")
+            if rule is not None and not (
+                isinstance(rule, dict) and "field" in rule and "value" in rule
+            ):
+                raise ValueError(
+                    f"location {name}: evaluator.not_relevant needs 'field' and 'value'"
+                )
         self._dataset_cache: dict = {}
         self._init_db()
         self._migrate_db()
@@ -283,6 +307,7 @@ class SqliteStore:
         location = self.session_location(session_id, token)
         rule = self.location_config.get(location, {}).get("evaluator", {}).get("not_relevant")
         status = decision_status(sub, rule)
+        _check_persistable(sub.data)
         with self._db() as conn:
             upd = conn.execute(
                 "UPDATE queue SET status=? WHERE session_id=? AND feature_id=?"
@@ -385,7 +410,7 @@ class SqliteStore:
                     "properties": {
                         "id": r["feature_id"],
                         "status": r["status"],
-                        "ces_short": p.get("ces_short", ""),
+                        **self._profile(ses["case_study"]).done_extra(p),
                     },
                 }
             )

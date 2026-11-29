@@ -17,6 +17,7 @@ from webgis.storage import get_store
 from webgis.storage.base import (
     NotPending,
     Submission,
+    InvalidData,
     Unauthorized,
     UnknownLocation,
 )
@@ -76,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(UnknownLocation, _error(404))
     app.add_exception_handler(NotPending, _error(409))
     app.add_exception_handler(Unauthorized, _error(401))
+    app.add_exception_handler(InvalidData, _error(422))
 
     @app.get("/geo-dataset")
     def geo_dataset(location: str):

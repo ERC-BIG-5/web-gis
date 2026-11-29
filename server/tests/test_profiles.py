@@ -66,15 +66,15 @@ def test_missing_feature_id_is_400(client):
 
 def test_not_relevant_rule_comes_from_config(tmp_path):
     locs = {
-        "ruled": {"evaluator": {"not_relevant": {"field": "foo", "value": "x"}}},
+        "ruled": {"evaluator": {"not_relevant": {"field": "nature_elements", "value": "x"}}},
         "unruled": {"evaluator": {}},
     }
     client = _client(tmp_path, locs)
     sid, fid = _open(client, "ruled")
-    r = client.post(f"/session/{sid}/validate", json={"feature_id": fid, "foo": "x"})
+    r = client.post(f"/session/{sid}/validate", json={"feature_id": fid, "nature_elements": "x"})
     assert r.json()["status"] == "not_relevant"
     fid = client.get(f"/session/{sid}/next").json()["feature_id"]
-    r = client.post(f"/session/{sid}/validate", json={"feature_id": fid, "foo": "y"})
+    r = client.post(f"/session/{sid}/validate", json={"feature_id": fid, "nature_elements": "y"})
     assert r.json()["status"] == "validated"
 
     sid, fid = _open(client, "unruled")
@@ -93,13 +93,34 @@ def test_location_without_profile_is_generic(tmp_path):
     assert "ces_values" not in info
     sid = info["session_id"]
     fid = client.get(f"/session/{sid}/next").json()["feature_id"]
+    # data the legacy sqlite store cannot persist is rejected, not dropped
     r = client.post(
         f"/session/{sid}/validate",
         json={"feature_id": fid, "anything": {"a": 1}, "comment": "c"},
+    )
+    assert r.status_code == 422
+    r = client.post(
+        f"/session/{sid}/validate",
+        json={"feature_id": fid, "nature_elements": {"a": 1}},
+    )
+    assert r.status_code == 422
+    assert client.get(f"/session/{sid}/progress").json()["validated"] == 0
+
+    r = client.post(
+        f"/session/{sid}/validate",
+        json={"feature_id": fid, "nature_elements": "trees", "comment": "c"},
     )
     assert r.status_code == 200 and r.json()["status"] == "validated"
 
     rows = client.get("/export/plain?format=json").json()
     assert rows[0]["feature_id"] == fid and rows[0]["comment"] == "c"
-    assert "anything" not in rows[0]["data"]  # sqlite legacy columns keep only their own fields
     assert "data" in client.get("/export/plain?format=csv").text.splitlines()[0]
+    done = client.get(f"/session/{sid}/done").json()
+    assert "ces_short" not in done["features"][0]["properties"]
+
+
+def test_bad_not_relevant_rule_fails_at_startup(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError, match="not_relevant"):
+        _client(tmp_path, {"x": {"evaluator": {"not_relevant": {"field": "foo"}}}})

@@ -26,6 +26,10 @@ def _no_extra(top):
     return {}
 
 
+def _no_done_extra(props):
+    return {}
+
+
 def _csv_header(top):
     return ["case_study", "participant", "session_id", "feature_id", "data",
             "comment", "skipped_reason", "elapsed_ms", "created_at"]
@@ -62,6 +66,8 @@ class Profile:
     build_queue: Callable = plain_queue
     # extra keys of the session response, from the shared locations.json sections
     session_extra: Callable = _no_extra
+    # feature properties -> extra keys of a /done feature
+    done_extra: Callable = _no_done_extra
     csv_header: Callable = _csv_header
     csv_row: Callable = _csv_row
     export_record: Callable = _export_record

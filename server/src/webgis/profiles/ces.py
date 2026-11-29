@@ -226,12 +226,17 @@ def _export_record(row: ExportRow):
     }
 
 
+def _done_extra(props):
+    return {"ces_short": props.get("ces_short", "")}
+
+
 PROFILE = Profile(
     name="ces",
     data_model=CesData,
     transform_for=_transform_for,
     build_queue=build_queue,
     session_extra=_session_extra,
+    done_extra=_done_extra,
     csv_header=_csv_header,
     csv_row=_csv_row,
     export_record=_export_record,

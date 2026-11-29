@@ -17,6 +17,10 @@ class NotPending(Exception):
     """The post is not pending / nothing to undo (HTTP 409)."""
 
 
+class InvalidData(Exception):
+    """The store cannot persist this annotation data (HTTP 422)."""
+
+
 class Unauthorized(Exception):
     """The annotator token does not own the session (HTTP 401)."""
 
