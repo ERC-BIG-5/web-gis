@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class UnknownLocation(Exception):
@@ -30,12 +30,15 @@ class Progress(BaseModel):
 
 
 class SessionInfo(BaseModel):
+    """Extra keys (e.g. the profile's shared config sections) are passed on."""
+
+    model_config = ConfigDict(extra="allow")
+
     session_id: int | str
     case_study: str
     participant: str
     target: int
     progress: Progress
-    ces_values: list[dict]
 
 
 class NextItem(BaseModel):
@@ -54,15 +57,20 @@ class BackResult(NextItem):
     previous: dict
 
 
-class SubmitIn(BaseModel):
+class Submission(BaseModel):
+    """One decision about a post. `data` is the profile-validated annotation
+    content; the store treats it as opaque."""
+
     feature_id: str
-    nature_elements: str | None = None
-    ces_judgments: dict = {}
+    data: dict = {}
     comment: str | None = None
-    location_incorrect: bool = False
-    indoor: bool = False
     skipped_reason: str | None = None
     elapsed_ms: int | float | None = None
+
+
+class SubmitResult(BaseModel):
+    status: str  # validated | not_relevant | skipped
+    progress: Progress
 
 
 class ExportRow(BaseModel):
@@ -70,21 +78,19 @@ class ExportRow(BaseModel):
     participant: str
     session_id: int | str
     feature_id: str
-    nature_elements: str | None
-    location_incorrect: bool
-    indoor: bool
-    ces_judgments: dict
+    data: dict
     comment: str | None
     skipped_reason: str | None
     elapsed_ms: int | float | None
     created_at: str
 
 
-def decision_status(body: SubmitIn) -> str:
-    """Queue status a submission results in."""
-    if body.skipped_reason:
+def decision_status(sub: Submission, not_relevant: dict | None = None) -> str:
+    """Queue status a submission results in. `not_relevant` is the location's
+    optional evaluator rule {"field": ..., "value": ...} matched against data."""
+    if sub.skipped_reason:
         return "skipped"
-    if body.nature_elements == "none":
+    if not_relevant and sub.data.get(not_relevant["field"]) == not_relevant["value"]:
         return "not_relevant"
     return "validated"
 
@@ -100,7 +106,9 @@ class Store(Protocol):
 
     def next_item(self, session_id: str, token: str) -> NextItem: ...
 
-    def submit(self, session_id: str, token: str, body: SubmitIn) -> Progress: ...
+    def session_location(self, session_id: str, token: str) -> str: ...
+
+    def submit(self, session_id: str, token: str, sub: Submission) -> SubmitResult: ...
 
     def back(self, session_id: str, token: str) -> BackResult: ...
 

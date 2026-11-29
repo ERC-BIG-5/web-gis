@@ -12,30 +12,50 @@ from webgis.storage.base import (
     NotPending,
     Progress,
     SessionInfo,
-    SubmitIn,
+    Submission,
+    SubmitResult,
     UnknownSession,
     decision_status,
 )
-from webgis.storage.datasets import (
-    DEFAULT_TARGET,
-    build_queue,
-    dataset_path,
-    load_locations,
-    seed_for,
-    transform_resolver,
-)
+from webgis.profiles import get_profile
+from webgis.storage.datasets import DEFAULT_TARGET, dataset_path, load_locations, seed_for
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+# The sqlite schema is the original workshop one: the annotation `data` lives in
+# dedicated columns. These two functions are the only place that knows them.
+_PREVIOUS_KEYS = ("ces_judgments", "location_incorrect", "indoor")
+
+
+def _data_to_columns(data: dict) -> tuple:
+    """(nature_elements, ces_judgments json, location_incorrect, indoor)"""
+    return (
+        data.get("nature_elements"),
+        json.dumps(data.get("ces_judgments") or {}),
+        1 if data.get("location_incorrect") else 0,
+        1 if data.get("indoor") else 0,
+    )
+
+
+def _data_from_row(r) -> dict:
+    return {
+        "nature_elements": r["nature_elements"],
+        "ces_judgments": json.loads(r["ces_judgments"] or "{}"),
+        "location_incorrect": bool(r["location_incorrect"]),
+        "indoor": bool(r["indoor"]),
+    }
+
+
 class SqliteStore:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.filtered_dir = settings.filtered_dir
-        self.ces_values, self.location_config = load_locations(settings.locations_path)
-        self.transform_for = transform_resolver(self.ces_values, self.location_config)
+        self.top, self.location_config = load_locations(settings.locations_path)
+        for cfg in self.location_config.values():
+            get_profile(cfg.get("profile"))  # fail early on an unknown profile
         self._dataset_cache: dict = {}
         self._init_db()
         self._migrate_db()
@@ -124,6 +144,9 @@ class SqliteStore:
             elapsed_s=elapsed_s,
         )
 
+    def _profile(self, location: str):
+        return get_profile(self.location_config.get(location, {}).get("profile"))
+
     def _dataset(self, location: str):
         """Load, transform and index a case study's features (cached)."""
         if location in self._dataset_cache:
@@ -131,7 +154,7 @@ class SqliteStore:
         path = dataset_path(self.filtered_dir, location)
         with path.open(encoding="utf-8") as f:
             data = json.load(f)
-        transform = self.transform_for(location)
+        transform = self._profile(location).transform_for(location, self.location_config, self.top)
         by_id, order = {}, []
         for i, feat in enumerate(data["features"]):
             props = feat["properties"]
@@ -158,7 +181,7 @@ class SqliteStore:
         path = dataset_path(self.filtered_dir, location)
         with path.open(encoding="utf-8") as f:
             data = json.load(f)
-        transform = self.transform_for(location)
+        transform = self._profile(location).transform_for(location, self.location_config, self.top)
         if transform:
             for feat in data["features"]:
                 feat["properties"] = transform(feat["properties"])
@@ -183,13 +206,14 @@ class SqliteStore:
             ).fetchone()
             if row is None:
                 seed = seed_for(location, participant)
+                profile = self._profile(location)
                 cur = conn.execute(
                     "INSERT INTO sessions (case_study, participant, seed, target,"
                     " created_at, annotator_token) VALUES (?,?,?,?,?,?)",
                     (location, participant, seed, target, _now(), token),
                 )
                 session_id = cur.lastrowid
-                queue = build_queue(ds, seed, target)
+                queue = profile.build_queue(ds, seed, target)
                 conn.executemany(
                     "INSERT INTO queue (session_id, position, feature_id) VALUES (?,?,?)",
                     [(session_id, i, fid) for i, fid in enumerate(queue)],
@@ -203,7 +227,7 @@ class SqliteStore:
             participant=participant,
             target=prog.target,
             progress=prog,
-            ces_values=self.ces_values,
+            **self._profile(location).session_extra(self.top),
         )
 
     def next_item(self, session_id: str, token: str) -> NextItem:
@@ -245,17 +269,29 @@ class SqliteStore:
             progress=prog,
         )
 
-    def submit(self, session_id: str, token: str, body: SubmitIn) -> Progress:
+    def session_location(self, session_id: str, token: str) -> str:
+        with self._db() as conn:
+            row = conn.execute(
+                "SELECT case_study FROM sessions WHERE id=?", (self._sid(session_id),)
+            ).fetchone()
+        if row is None:
+            raise UnknownSession("unknown session")
+        return row["case_study"]
+
+    def submit(self, session_id: str, token: str, sub: Submission) -> SubmitResult:
         sid = self._sid(session_id)
-        status = decision_status(body)
+        location = self.session_location(session_id, token)
+        rule = self.location_config.get(location, {}).get("evaluator", {}).get("not_relevant")
+        status = decision_status(sub, rule)
         with self._db() as conn:
             upd = conn.execute(
                 "UPDATE queue SET status=? WHERE session_id=? AND feature_id=?"
                 " AND status='pending'",
-                (status, sid, body.feature_id),
+                (status, sid, sub.feature_id),
             )
             if upd.rowcount == 0:
                 raise NotPending("post not pending (already validated?)")
+            nature, judgments, incorrect, indoor = _data_to_columns(sub.data)
             conn.execute(
                 "INSERT INTO validations (session_id, feature_id, nature_elements,"
                 " ces_judgments, comment, skipped_reason, elapsed_ms,"
@@ -263,18 +299,18 @@ class SqliteStore:
                 " VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     sid,
-                    body.feature_id,
-                    body.nature_elements,
-                    json.dumps(body.ces_judgments),
-                    body.comment or None,
-                    body.skipped_reason or None,
-                    body.elapsed_ms,
-                    1 if body.location_incorrect else 0,
-                    1 if body.indoor else 0,
+                    sub.feature_id,
+                    nature,
+                    judgments,
+                    sub.comment or None,
+                    sub.skipped_reason or None,
+                    sub.elapsed_ms,
+                    incorrect,
+                    indoor,
                     _now(),
                 ),
             )
-            return self._progress(conn, sid)
+            return SubmitResult(status=status, progress=self._progress(conn, sid))
 
     def back(self, session_id: str, token: str) -> BackResult:
         """Undo the most recent decision of this session: delete its validation
@@ -312,10 +348,8 @@ class SqliteStore:
             base_media_path=ds["base_media_path"],
             progress=prog,
             previous={
-                "ces_judgments": json.loads(last["ces_judgments"] or "{}"),
+                **{k: v for k, v in _data_from_row(last).items() if k in _PREVIOUS_KEYS},
                 "comment": last["comment"],
-                "location_incorrect": bool(last["location_incorrect"]),
-                "indoor": bool(last["indoor"]),
                 "skipped_reason": last["skipped_reason"],
             },
         )
@@ -372,10 +406,7 @@ class SqliteStore:
                 participant=r["participant"],
                 session_id=r["session_id"],
                 feature_id=r["feature_id"],
-                nature_elements=r["nature_elements"],
-                location_incorrect=bool(r["location_incorrect"]),
-                indoor=bool(r["indoor"]),
-                ces_judgments=json.loads(r["ces_judgments"] or "{}"),
+                data=_data_from_row(r),
                 comment=r["comment"],
                 skipped_reason=r["skipped_reason"],
                 elapsed_ms=r["elapsed_ms"],

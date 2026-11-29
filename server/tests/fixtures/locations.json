@@ -46,8 +46,13 @@
       "evaluator": {
         "label": "CES evaluation",
         "field": "ces",
-        "values": "@ces_values"
-      }
+        "values": "@ces_values",
+        "not_relevant": {
+          "field": "nature_elements",
+          "value": "none"
+        }
+      },
+      "profile": "ces"
     }
   }
 }
