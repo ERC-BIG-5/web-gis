@@ -160,6 +160,11 @@ Top-level shape:
 full `ces_values` array on load — use it wherever you'd otherwise
 duplicate the CES taxonomy.
 
+`"annotation_setup"` (optional, Postgres mode only) names the big5_databases
+annotation setup that serves the location, e.g. `"annotation_setup": "c2g-ces-bcn"`.
+In Postgres mode a location without this key (or whose setup does not exist)
+is not offered. The sqlite store ignores it.
+
 ## Thumbnails
 
 Place resized images (longer side = 75px) into `data/images/<city>/thumb/`

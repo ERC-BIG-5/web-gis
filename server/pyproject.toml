@@ -14,6 +14,12 @@ cli = [
     "tqdm>=4.67.1",
     "typer>=0.27.2",
 ]
+pg = [
+    "big5-databases",
+]
+
+[tool.uv.sources]
+big5-databases = { path = "../../big5/big5_databases", editable = true }
 
 [project.scripts]
 webgis = "webgis.cli:app"
