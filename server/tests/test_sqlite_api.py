@@ -153,3 +153,32 @@ def test_facilitator_summary(client):
     assert summary["p2"]["validated"] == 0 and summary["p2"]["skipped"] == 1
     assert summary["p1"]["case_study"] == CASE
     assert summary["p1"]["target"] == 3
+
+
+def test_session_sets_cookie(client):
+    r = client.post("/session", json={"case_study": CASE, "participant": "a"})
+    header = r.headers["set-cookie"].lower()
+    assert header.startswith("webgis_annotator=")
+    assert "httponly" in header
+    assert "samesite=lax" in header
+    assert "max-age=31536000" in header
+    assert "path=/" in header
+    assert "secure" not in header
+
+
+def test_cookie_kept_on_second_session(client):
+    _session(client, "a")
+    token = client.cookies["webgis_annotator"]
+    r = client.post("/session", json={"case_study": CASE, "participant": "b"})
+    assert "set-cookie" not in r.headers
+    assert client.cookies["webgis_annotator"] == token
+
+
+def test_token_stored_in_sessions(client, tmp_path):
+    import sqlite3
+
+    _session(client, "a")
+    token = client.cookies["webgis_annotator"]
+    with sqlite3.connect(tmp_path / "v.db") as conn:
+        rows = conn.execute("SELECT annotator_token FROM sessions").fetchall()
+    assert rows == [(token,)]
