@@ -34,7 +34,11 @@ async function start() {
     })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(body?.detail ?? `HTTP ${res.status}`)
+      throw new Error(
+        res.status === 503
+          ? 'Loading tasks, please try again in a moment.'
+          : (body?.detail ?? `HTTP ${res.status}`),
+      )
     }
     emit('start', await res.json())
   } catch (e) {

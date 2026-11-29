@@ -11,6 +11,13 @@ const progress = ref(null)
 const doneAll = ref(false)
 const loadingNext = ref(false)
 const error = ref('')
+const dbMode = ref('')
+
+// 503 = the task list of this city is still loading for the first time
+function httpError(res, body) {
+  if (res.status === 503) return 'Loading tasks, please try again in a moment.'
+  return body?.detail ?? `HTTP ${res.status}`
+}
 
 const judgments = ref({}) // ces key -> true | false
 const comment = ref('')
@@ -95,7 +102,10 @@ async function loadNext() {
   error.value = ''
   try {
     const res = await fetch(`session/${props.session.session_id}/next`)
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      throw new Error(httpError(res, body))
+    }
     const data = await res.json()
     progress.value = data.progress
     if (!timerId) startTimer(0) // count this sitting, not session age
@@ -129,7 +139,7 @@ async function goBack() {
     const res = await fetch(`session/${props.session.session_id}/back`, { method: 'POST' })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(body?.detail ?? `HTTP ${res.status}`)
+      throw new Error(httpError(res, body))
     }
     const data = await res.json()
     progress.value = data.progress
@@ -184,7 +194,7 @@ async function submit(payloadExtra) {
     })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(body?.detail ?? `HTTP ${res.status}`)
+      throw new Error(httpError(res, body))
     }
     const data = await res.json()
     progress.value = data.progress
@@ -238,6 +248,12 @@ function onKey(e) {
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   loadNext()
+  fetch('mode')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((b) => {
+      dbMode.value = b?.db_mode ?? ''
+    })
+    .catch(() => {})
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
@@ -259,6 +275,7 @@ const pct = computed(() => {
           {{ progress?.validated ?? 0 }} / {{ progress?.target ?? session.target }}
           validated
         </strong>
+        <span v-if="dbMode === 'postgres'" class="db-badge">DB</span>
         <span class="timer">⏱ {{ elapsedLabel }}</span>
       </div>
       <div class="bar"><div class="bar-fill" :style="{ width: pct + '%' }"></div></div>
@@ -312,7 +329,7 @@ const pct = computed(() => {
       <!-- CES validation (definitions shown inline) -->
       <div class="step">
         <div class="step-label">Do you agree with the model's CES categories?</div>
-        <div v-if="!cesKeys.length" class="muted">No CES assigned by the model — nothing to judge here.</div>
+        <div v-if="!cesKeys.length" class="muted">No model suggestions for this post.</div>
         <div v-else class="chips">
           <div v-for="k in cesKeys" :key="k" class="chip" :class="{
             agreed: judgments[k] === true,
@@ -416,6 +433,16 @@ const pct = computed(() => {
 </template>
 
 <style scoped>
+.db-badge {
+  margin-left: auto;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e0e7ff;
+  color: #3730a3;
+}
 .vpanel {
   height: 100%;
   display: flex;

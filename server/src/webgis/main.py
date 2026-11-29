@@ -88,6 +88,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_exception_handler(Busy, _busy)
 
+    @app.get("/mode")
+    def mode():
+        return {"db_mode": settings.db_mode}
+
     @app.get("/geo-dataset")
     def geo_dataset(location: str):
         _safe_segment(location, "location")
