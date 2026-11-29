@@ -19,6 +19,7 @@ from webgis.storage.base import (
     decision_status,
 )
 from webgis.profiles import get_profile
+from webgis.profiles.ces import LEGACY_SQLITE_COLUMNS
 from webgis.storage.datasets import DEFAULT_TARGET, dataset_path, load_locations, seed_for
 
 
@@ -38,14 +39,20 @@ def _check_persistable(data: dict) -> None:
 
 
 def _data_from_row(r) -> dict:
-    if r["data"] is not None:
-        return json.loads(r["data"])
-    return {
-        "nature_elements": r["nature_elements"],
-        "ces_judgments": json.loads(r["ces_judgments"] or "{}"),
-        "location_incorrect": bool(r["location_incorrect"]),
-        "indoor": bool(r["indoor"]),
-    }
+    return json.loads(r["data"])
+
+
+def _legacy_data(row, columns) -> dict:
+    """Build the data dict of a pre-`data` row from its dedicated columns."""
+    out = {}
+    for name, kind in LEGACY_SQLITE_COLUMNS.items():
+        value = row[name] if name in columns else None
+        if kind == "json":
+            value = json.loads(value or "{}")
+        elif kind == "flag":
+            value = bool(value)
+        out[name] = value
+    return out
 
 
 class SqliteStore:
@@ -99,8 +106,7 @@ class SqliteStore:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     session_id INTEGER NOT NULL REFERENCES sessions(id),
                     feature_id TEXT NOT NULL,
-                    nature_elements TEXT,
-                    ces_judgments TEXT,
+                    data TEXT,
                     comment TEXT,
                     skipped_reason TEXT,
                     elapsed_ms INTEGER,
@@ -112,14 +118,18 @@ class SqliteStore:
     def _migrate_db(self):
         with self._db() as conn:
             cols = [r["name"] for r in conn.execute("PRAGMA table_info(validations)")]
-            if "location_incorrect" not in cols:
-                conn.execute(
-                    "ALTER TABLE validations ADD COLUMN location_incorrect INTEGER DEFAULT 0"
-                )
-            if "indoor" not in cols:
-                conn.execute("ALTER TABLE validations ADD COLUMN indoor INTEGER DEFAULT 0")
             if "data" not in cols:
                 conn.execute("ALTER TABLE validations ADD COLUMN data TEXT")
+            legacy = [c for c in LEGACY_SQLITE_COLUMNS if c in cols]
+            if legacy:
+                # fold rows written before the `data` column once; idempotent
+                # because folded rows no longer have data IS NULL
+                rows = conn.execute("SELECT * FROM validations WHERE data IS NULL").fetchall()
+                for r in rows:
+                    conn.execute(
+                        "UPDATE validations SET data=? WHERE id=?",
+                        (json.dumps(_legacy_data(r, legacy)), r["id"]),
+                    )
             cols = [r["name"] for r in conn.execute("PRAGMA table_info(sessions)")]
             if "annotator_token" not in cols:
                 conn.execute("ALTER TABLE sessions ADD COLUMN annotator_token TEXT")
@@ -343,6 +353,7 @@ class SqliteStore:
             )
             conn.execute("DELETE FROM validations WHERE id=?", (last["id"],))
             prog = self._progress(conn, sid)
+        keys = self._profile(ses["case_study"]).previous_keys
         return BackResult(
             done=False,
             position=row["position"] if row else None,
@@ -354,7 +365,7 @@ class SqliteStore:
                 **{
                     k: v
                     for k, v in _data_from_row(last).items()
-                    if k in self._profile(ses["case_study"]).previous_keys
+                    if keys is None or k in keys
                 },
                 "comment": last["comment"],
                 "skipped_reason": last["skipped_reason"],

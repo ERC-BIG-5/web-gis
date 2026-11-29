@@ -74,7 +74,9 @@ Per case study, exactly as before, plus one new optional key:
 3. Register the city in `data/locations.json`. **If the dataset uses a
    `models` block, add `"model": "<exact-model-name>"` to the city's config**
    — the server then flattens it automatically (nature flags, CES list) with
-   no Python changes. You can also set `"workshop_target": 100` per city to
+   no Python changes. If the dataset instead has a flat `ces` string holding a
+   single short code (e.g. `"AES"`), set `"ces_format": "short"` to map it to
+   the CES key list. You can also set `"workshop_target": 100` per city to
    override the default target.
 4. Restart the server (config is read once at startup).
 

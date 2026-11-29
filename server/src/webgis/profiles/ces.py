@@ -18,6 +18,16 @@ SHARE_NEGATIVE = 0.2        # nature-negative posts
 POSITIVE_SHARE = 0.8        # fallback split for datasets without CES lists
 
 
+# Dedicated columns of the sqlite `validations` table before the generic `data`
+# column existed (name -> kind); old rows are folded into `data` on migration.
+LEGACY_SQLITE_COLUMNS = {
+    "nature_elements": "text",
+    "ces_judgments": "json",
+    "location_incorrect": "flag",
+    "indoor": "flag",
+}
+
+
 def ces_short(ces_list, snake_to_short):
     return " ".join(snake_to_short.get(k, k) for k in ces_list)
 
