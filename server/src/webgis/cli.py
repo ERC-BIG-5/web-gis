@@ -5,7 +5,6 @@
 """
 
 import json
-import sqlite3
 from pathlib import Path
 
 import typer
@@ -74,7 +73,7 @@ def list_locations():
 
     - config: whether data/locations.json has a block for this location.
 
-    - model: the "model" key of that block, used to flatten models.<name> in the dataset.
+    - profile: the "profile" key of that block (how the location is annotated and exported).
 
     - orig images: files in data/images/<base_media_path>/orig, plus how many features reference an image that is not there.
 
@@ -93,7 +92,7 @@ def list_locations():
     table.add_column("raw", justify="right")
     table.add_column("filtered (served)", justify="right")
     table.add_column("config")
-    table.add_column("model")
+    table.add_column("profile")
     table.add_column("orig images", justify="right")
     table.add_column("thumbs", justify="right")
 
@@ -108,7 +107,7 @@ def list_locations():
             str(len(raw)) if raw is not None else "[red]-[/red]",
             str(len(served)) if served is not None else "[red]-[/red]",
             "[green]yes[/green]" if cfg else "[red]no[/red]",
-            (cfg or {}).get("model", "-"),
+            (cfg or {}).get("profile") or "-",
             orig_cell,
             thumb_cell,
         )
@@ -117,7 +116,7 @@ def list_locations():
 
 @app.command()
 def annotations():
-    """Count workshop annotations (rows in data/validation.db) per location.
+    """Count workshop annotations per location, read through the configured store.
 
     Columns:
 
@@ -125,35 +124,35 @@ def annotations():
 
     - participants: sessions, i.e. distinct participant names for that location.
 
-    - annotations: all validation rows, including skipped ones.
+    - annotations: all recorded decisions, including skipped ones.
 
-    - skipped: rows where the participant gave a skip reason instead of a judgment.
+    - skipped: decisions where the participant gave a skip reason instead of a judgment.
 
     - posts: distinct features that received at least one annotation.
     """
-    if not settings.sqlite_path.is_file():
+    if settings.db_mode == "sqlite" and not settings.sqlite_path.is_file():
         console.print(f"[red]no database at {settings.sqlite_path}[/red]")
         raise typer.Exit(1)
-    conn = sqlite3.connect(settings.sqlite_path)
-    rows = conn.execute(
-        """
-        SELECT s.case_study,
-               COUNT(DISTINCT s.id),
-               COUNT(v.id),
-               SUM(v.skipped_reason IS NOT NULL AND v.skipped_reason != ''),
-               COUNT(DISTINCT v.feature_id)
-        FROM sessions s LEFT JOIN validations v ON v.session_id = s.id
-        GROUP BY s.case_study ORDER BY s.case_study
-        """
-    ).fetchall()
-    conn.close()
+    from webgis.storage import get_store
+
+    store = get_store(settings)
+    participants: dict[str, int] = {}
+    for s in store.summary():
+        participants[s["case_study"]] = participants.get(s["case_study"], 0) + 1
 
     table = Table(title="Annotations")
     table.add_column("location", style="bold")
     for col in ("participants", "annotations", "skipped", "posts"):
         table.add_column(col, justify="right")
-    for case_study, sessions, total, skipped, posts in rows:
-        table.add_row(case_study, str(sessions), str(total), str(skipped or 0), str(posts))
+    for location in sorted(participants):
+        rows = store.export(location)
+        table.add_row(
+            location,
+            str(participants[location]),
+            str(len(rows)),
+            str(sum(1 for r in rows if r.skipped_reason)),
+            str(len({r.feature_id for r in rows})),
+        )
     console.print(table)
 
 

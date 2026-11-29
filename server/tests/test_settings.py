@@ -50,12 +50,24 @@ def test_create_app_state_isolated(tmp_path):
         root = tmp_path / name
         (root / "images").mkdir(parents=True)
         (root / "geo-datasets" / "filtered").mkdir(parents=True)
-        (root / "geo-datasets" / "filtered" / f"{name}.json").write_text('{"features": []}')
+        (root / "geo-datasets" / "filtered" / f"{name}.json").write_text(
+            json.dumps(
+                {
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "geometry": {"type": "Point", "coordinates": [0, 0]},
+                            "properties": {"id": "1"},
+                        }
+                    ]
+                }
+            )
+        )
         (root / "locations.json").write_text(
             json.dumps(
                 {
                     "ces_values": [{"key": "k", "short": ces_short, "label": "K"}],
-                    "locations": {name: {"title": name}},
+                    "locations": {name: {"title": name, "profile": "ces"}},
                 }
             ),
             encoding="utf-8",
@@ -66,7 +78,12 @@ def test_create_app_state_isolated(tmp_path):
     s1, app1 = make("one", "A")
     s2, app2 = make("two", "B")
     assert app1.state.settings is s1 and app2.state.settings is s2
-    assert app1.state.ces_values != app2.state.ces_values
+    ses = [
+        TestClient(a).post("/session", json={"case_study": n, "participant": "p"}).json()
+        for a, n in ((app1, "one"), (app2, "two"))
+    ]
+    assert ses[0]["ces_values"][0]["short"] == "A"
+    assert ses[1]["ces_values"][0]["short"] == "B"
     assert set(app1.state.location_config) == {"one"}
     assert set(app2.state.location_config) == {"two"}
     assert TestClient(app1).get("/locations").json() == ["one"]
