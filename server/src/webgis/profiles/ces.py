@@ -39,6 +39,7 @@ def ces_short(ces_list, snake_to_short):
 def make_model_transform(model_name, snake_to_short):
     """Flatten props for datasets that store per-model LLM output under
     properties.models[<model_name>] (one nested dict per LLM)."""
+    rank = {k: i for i, k in enumerate(snake_to_short)}
 
     def _flatten(props):
         model = props.get("models", {}).get(model_name, {})
@@ -56,7 +57,8 @@ def make_model_transform(model_name, snake_to_short):
         out["nature_terms_text"] = model.get("nature_terms_text", [])
         out["nature_terms_images"] = model.get("nature_terms_images", [])
         ces_dict = model.get("ces", {})
-        out["ces"] = [k for k, v in ces_dict.items() if v]
+        # ces_values order: Postgres jsonb does not keep the key order of the suggestions
+        out["ces"] = sorted((k for k, v in ces_dict.items() if v), key=lambda k: rank.get(k, len(rank)))
         out["ces_short"] = ces_short(out["ces"], snake_to_short)
         return out
 
