@@ -240,4 +240,5 @@ PROFILE = Profile(
     csv_header=_csv_header,
     csv_row=_csv_row,
     export_record=_export_record,
+    previous_keys=("ces_judgments", "location_incorrect", "indoor"),
 )

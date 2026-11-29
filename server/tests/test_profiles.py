@@ -93,27 +93,16 @@ def test_location_without_profile_is_generic(tmp_path):
     assert "ces_values" not in info
     sid = info["session_id"]
     fid = client.get(f"/session/{sid}/next").json()["feature_id"]
-    # data the legacy sqlite store cannot persist is rejected, not dropped
+    # arbitrary JSON data round-trips through the generic data column
+    payload = {"anything": {"a": 1}, "nature_elements": {"b": [2]}, "n": 3}
     r = client.post(
-        f"/session/{sid}/validate",
-        json={"feature_id": fid, "anything": {"a": 1}, "comment": "c"},
-    )
-    assert r.status_code == 422
-    r = client.post(
-        f"/session/{sid}/validate",
-        json={"feature_id": fid, "nature_elements": {"a": 1}},
-    )
-    assert r.status_code == 422
-    assert client.get(f"/session/{sid}/progress").json()["validated"] == 0
-
-    r = client.post(
-        f"/session/{sid}/validate",
-        json={"feature_id": fid, "nature_elements": "trees", "comment": "c"},
+        f"/session/{sid}/validate", json={"feature_id": fid, **payload, "comment": "c"}
     )
     assert r.status_code == 200 and r.json()["status"] == "validated"
 
     rows = client.get("/export/plain?format=json").json()
     assert rows[0]["feature_id"] == fid and rows[0]["comment"] == "c"
+    assert rows[0]["data"] == payload
     assert "data" in client.get("/export/plain?format=csv").text.splitlines()[0]
     done = client.get(f"/session/{sid}/done").json()
     assert "ces_short" not in done["features"][0]["properties"]
@@ -124,3 +113,54 @@ def test_bad_not_relevant_rule_fails_at_startup(tmp_path):
 
     with pytest.raises(ValueError, match="not_relevant"):
         _client(tmp_path, {"x": {"evaluator": {"not_relevant": {"field": "foo"}}}})
+
+
+def test_unserialisable_data_is_invalid():
+    import pytest
+
+    from webgis.storage.base import InvalidData
+    from webgis.storage.sqlite_store import _check_persistable
+
+    _check_persistable({"a": [1, {"b": None}]})
+    with pytest.raises(InvalidData):
+        _check_persistable({"a": object()})
+
+
+def test_legacy_rows_are_read_into_data(tmp_path):
+    import sqlite3
+
+    root = tmp_path / "root"
+    (root / "geo-datasets" / "filtered").mkdir(parents=True)
+    (root / "images").mkdir()
+    (root / "locations.json").write_text(json.dumps({"ces_values": [], "locations": {}}))
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.executescript(
+        """
+        CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, case_study TEXT NOT NULL,
+            participant TEXT NOT NULL, seed INTEGER NOT NULL, target INTEGER NOT NULL,
+            created_at TEXT NOT NULL, UNIQUE (case_study, participant));
+        CREATE TABLE validations (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL,
+            feature_id TEXT NOT NULL, nature_elements TEXT, ces_judgments TEXT, comment TEXT,
+            skipped_reason TEXT, elapsed_ms INTEGER, created_at TEXT NOT NULL,
+            location_incorrect INTEGER DEFAULT 0, indoor INTEGER DEFAULT 0);
+        INSERT INTO sessions VALUES (1, 'old', 'p', 1, 3, '2026-01-01T00:00:00+00:00');
+        INSERT INTO validations (session_id, feature_id, nature_elements, ces_judgments, comment,
+            created_at, location_incorrect, indoor)
+            VALUES (1, '0', 'image', '{"aes": true}', 'c', '2026-01-01T00:00:01+00:00', 1, 0);
+        """
+    )
+    conn.commit()
+    conn.close()
+    from webgis.storage.sqlite_store import SqliteStore
+
+    store = SqliteStore(
+        Settings(_env_file=None, data_root=root, sqlite_path=db, web_dist=None)
+    )
+    rows = store.export("old")
+    assert rows[0].data == {
+        "nature_elements": "image",
+        "ces_judgments": {"aes": True},
+        "location_incorrect": True,
+        "indoor": False,
+    }

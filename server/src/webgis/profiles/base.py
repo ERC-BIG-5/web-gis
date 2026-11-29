@@ -71,6 +71,8 @@ class Profile:
     csv_header: Callable = _csv_header
     csv_row: Callable = _csv_row
     export_record: Callable = _export_record
+    # data keys handed back to the form when a decision is undone (/back)
+    previous_keys: tuple[str, ...] = ()
 
     def validate_data(self, data: dict) -> dict:
         """Validate the annotation payload; pydantic.ValidationError if invalid."""

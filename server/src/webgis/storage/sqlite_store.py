@@ -26,38 +26,20 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-# The sqlite schema is the original workshop one: the annotation `data` lives in
-# dedicated columns. These two functions are the only place that knows them.
-_PREVIOUS_KEYS = ("ces_judgments", "location_incorrect", "indoor")
-
-
-_LEGACY_KEYS = ("nature_elements", "ces_judgments", "location_incorrect", "indoor")
-
-
+# Submission data lives in the generic JSON `data` column. Rows written before
+# that column existed keep their original dedicated columns, which are read back
+# into `data` (a NULL `data` marks such a row).
 def _check_persistable(data: dict) -> None:
-    """The legacy store only persists its own columns; refuse the rest loudly."""
-    unknown = sorted(set(data) - set(_LEGACY_KEYS))
-    if unknown:
-        raise InvalidData(f"sqlite store cannot persist data keys: {', '.join(unknown)}")
-    for key in ("nature_elements", "location_incorrect", "indoor"):
-        if isinstance(data.get(key), (dict, list)):
-            raise InvalidData(f"sqlite store needs a scalar for {key}")
-    if not isinstance(data.get("ces_judgments") or {}, dict):
-        raise InvalidData("sqlite store needs an object for ces_judgments")
-
-
-def _data_to_columns(data: dict) -> tuple:
-    """(nature_elements, ces_judgments json, location_incorrect, indoor)"""
-    _check_persistable(data)
-    return (
-        data.get("nature_elements"),
-        json.dumps(data.get("ces_judgments") or {}),
-        1 if data.get("location_incorrect") else 0,
-        1 if data.get("indoor") else 0,
-    )
+    """Any JSON-serialisable dict is accepted; refuse the rest loudly."""
+    try:
+        json.dumps(data)
+    except (TypeError, ValueError) as e:
+        raise InvalidData(f"data is not JSON-serialisable: {e}") from None
 
 
 def _data_from_row(r) -> dict:
+    if r["data"] is not None:
+        return json.loads(r["data"])
     return {
         "nature_elements": r["nature_elements"],
         "ces_judgments": json.loads(r["ces_judgments"] or "{}"),
@@ -136,6 +118,8 @@ class SqliteStore:
                 )
             if "indoor" not in cols:
                 conn.execute("ALTER TABLE validations ADD COLUMN indoor INTEGER DEFAULT 0")
+            if "data" not in cols:
+                conn.execute("ALTER TABLE validations ADD COLUMN data TEXT")
             cols = [r["name"] for r in conn.execute("PRAGMA table_info(sessions)")]
             if "annotator_token" not in cols:
                 conn.execute("ALTER TABLE sessions ADD COLUMN annotator_token TEXT")
@@ -316,22 +300,16 @@ class SqliteStore:
             )
             if upd.rowcount == 0:
                 raise NotPending("post not pending (already validated?)")
-            nature, judgments, incorrect, indoor = _data_to_columns(sub.data)
             conn.execute(
-                "INSERT INTO validations (session_id, feature_id, nature_elements,"
-                " ces_judgments, comment, skipped_reason, elapsed_ms,"
-                " location_incorrect, indoor, created_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO validations (session_id, feature_id, data, comment,"
+                " skipped_reason, elapsed_ms, created_at) VALUES (?,?,?,?,?,?,?)",
                 (
                     sid,
                     sub.feature_id,
-                    nature,
-                    judgments,
+                    json.dumps(sub.data),
                     sub.comment or None,
                     sub.skipped_reason or None,
                     sub.elapsed_ms,
-                    incorrect,
-                    indoor,
                     _now(),
                 ),
             )
@@ -373,7 +351,11 @@ class SqliteStore:
             base_media_path=ds["base_media_path"],
             progress=prog,
             previous={
-                **{k: v for k, v in _data_from_row(last).items() if k in _PREVIOUS_KEYS},
+                **{
+                    k: v
+                    for k, v in _data_from_row(last).items()
+                    if k in self._profile(ses["case_study"]).previous_keys
+                },
                 "comment": last["comment"],
                 "skipped_reason": last["skipped_reason"],
             },
