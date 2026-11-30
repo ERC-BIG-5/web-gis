@@ -11,12 +11,16 @@ const progress = ref(null)
 const doneAll = ref(false)
 const loadingNext = ref(false)
 const error = ref('')
-const dbMode = ref('')
 
 // 503 = the task list of this city is still loading for the first time
+const BUSY_MSG = 'Loading tasks, please try again in a moment.'
 function httpError(res, body) {
-  if (res.status === 503) return 'Loading tasks, please try again in a moment.'
+  if (res.status === 503) return BUSY_MSG
   return body?.detail ?? `HTTP ${res.status}`
+}
+// the busy message stands alone, other errors get their prefix
+function withPrefix(prefix, e) {
+  return e.message === BUSY_MSG ? BUSY_MSG : `${prefix}: ${e.message}`
 }
 
 const judgments = ref({}) // ces key -> true | false
@@ -118,7 +122,7 @@ async function loadNext() {
     resetForm()
     emit('current', data)
   } catch (e) {
-    error.value = `failed to load next post: ${e.message}`
+    error.value = withPrefix('failed to load next post', e)
   } finally {
     loadingNext.value = false
   }
@@ -162,7 +166,7 @@ async function goBack() {
     emit('unvalidated', data.feature_id)
     emit('current', data)
   } catch (e) {
-    error.value = `could not go back: ${e.message}`
+    error.value = withPrefix('could not go back', e)
   } finally {
     loadingNext.value = false
   }
@@ -201,7 +205,7 @@ async function submit(payloadExtra) {
     emit('validated', { feature: f.feature, feature_id: f.feature_id, status: data.status })
     await loadNext()
   } catch (e) {
-    error.value = `save failed: ${e.message}`
+    error.value = withPrefix('save failed', e)
     loadingNext.value = false
   }
 }
@@ -248,12 +252,6 @@ function onKey(e) {
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   loadNext()
-  fetch('mode')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((b) => {
-      dbMode.value = b?.db_mode ?? ''
-    })
-    .catch(() => {})
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
@@ -275,7 +273,6 @@ const pct = computed(() => {
           {{ progress?.validated ?? 0 }} / {{ progress?.target ?? session.target }}
           validated
         </strong>
-        <span v-if="dbMode === 'postgres'" class="db-badge">DB</span>
         <span class="timer">⏱ {{ elapsedLabel }}</span>
       </div>
       <div class="bar"><div class="bar-fill" :style="{ width: pct + '%' }"></div></div>
@@ -433,16 +430,6 @@ const pct = computed(() => {
 </template>
 
 <style scoped>
-.db-badge {
-  margin-left: auto;
-  margin-right: 8px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  background: #e0e7ff;
-  color: #3730a3;
-}
 .vpanel {
   height: 100%;
   display: flex;

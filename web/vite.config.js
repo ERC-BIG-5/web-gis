@@ -30,7 +30,6 @@ export default defineConfig({
       '/world': 'http://127.0.0.1:8955',
       '/scaled': 'http://127.0.0.1:8955',
       '/session': 'http://127.0.0.1:8955',
-      '/mode': 'http://127.0.0.1:8955',
     },
   },
 })

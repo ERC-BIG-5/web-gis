@@ -182,9 +182,3 @@ def test_token_stored_in_sessions(client, tmp_path):
     with sqlite3.connect(tmp_path / "v.db") as conn:
         rows = conn.execute("SELECT annotator_token FROM sessions").fetchall()
     assert rows == [(token,)]
-
-
-def test_mode(client):
-    r = client.get("/mode")
-    assert r.status_code == 200
-    assert r.json() == {"db_mode": "sqlite"}
