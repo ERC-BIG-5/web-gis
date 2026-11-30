@@ -446,3 +446,30 @@ def test_pg_export_summary_hide_token(store, app_client):
     from webgis.storage import pg_store
 
     assert len(pg_store._pseudonym(tok)) == 12
+
+
+def test_pg_delete_session(store):
+    from webgis.storage.base import Submission
+
+    keep = store.open_session("testcity", "Ana", 2, "tok")
+    store.submit(keep.session_id, "tok", Submission(feature_id=store.next_item(keep.session_id, "tok").feature_id, data={}))
+    gone = store.open_session("testcity", "Bo", 2, "tok2")
+    store.submit(gone.session_id, "tok2", Submission(feature_id=store.next_item(gone.session_id, "tok2").feature_id, data={}))
+    store.next_item(gone.session_id, "tok2")  # an open claim too
+    sid = _pseudonym("tok2")
+
+    dry = store.delete_session("testcity", sid)
+    assert dry["participant"] == "Bo" and len(dry["rows"]) == 2
+    assert {r["status"] for r in dry["rows"]} >= {"claimed"}
+    assert len(store.export("testcity")) == 2  # dry run deletes nothing
+
+    store.delete_session("testcity", sid, dry_run=False)
+    assert [r.session_id for r in store.export("testcity")] == [_pseudonym("tok")]
+    assert {s["session_id"] for s in store.summary()} == {_pseudonym("tok")}
+    with store._session() as session:
+        from big5_databases.databases.pg_ml_models import PgRun
+
+        run = session.get(PgRun, int(keep.session_id))
+        assert "tok2" not in run.info["tokens"] and run.progress["validated"] == 1
+    with pytest.raises(KeyError):
+        store.delete_session("testcity", sid)

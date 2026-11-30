@@ -13,7 +13,7 @@ import os
 import threading
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from big5_databases.databases import annotation_runs as ar
 from big5_databases.databases.meta_database import MetaDatabase
@@ -462,6 +462,59 @@ class PgStore:
                 )
                 for r in rows
             ]
+
+    def delete_session(self, location: str, session_id: str, dry_run: bool = True) -> dict:
+        """Remove one annotator's rows (answers, skips, claims) from the location's run.
+
+        ``session_id`` is the export's pseudonym. Returns {participant, rows: [{ppitem_id, platform_id, status,
+        skipped_reason, created_at}]}; deletes, drops the token from run.info and recomputes run.progress
+        only when ``dry_run`` is False. KeyError when no token, ValueError when several match.
+        """
+        with self._session() as session:
+            setup = self._setup(session, location)
+            run = session.execute(
+                select(PgRun).where(PgRun.annotation_setup_id == setup.id)
+            ).scalar_one_or_none()
+            tokens = [] if run is None else session.scalars(
+                select(PgAnnotation.annotator_token).where(PgAnnotation.run_id == run.id).distinct()
+            ).all()
+            matches = [t for t in tokens if _pseudonym(t) == session_id]
+            if not matches:
+                raise KeyError(f"no session {session_id} in {location}")
+            if len(matches) > 1:
+                raise ValueError(f"session id {session_id} matches {len(matches)} tokens in {location}")
+            token = matches[0]
+            tasks = self._entry(session, location, setup)["tasks"]
+            rows = session.scalars(
+                select(PgAnnotation).where(PgAnnotation.run_id == run.id, PgAnnotation.annotator_token == token)
+                .order_by(PgAnnotation.created_at, PgAnnotation.id)
+            ).all()
+            result = {
+                "participant": self._token_info(run, token).get("participant")
+                or next((r.annotator for r in rows if r.annotator != token), None),
+                "rows": [
+                    {
+                        "ppitem_id": r.ppitem_id,
+                        "platform_id": _post_ids(tasks.get(r.ppitem_id))["platform_id"],
+                        "status": r.status,
+                        "skipped_reason": r.skipped_reason,
+                        "created_at": r.created_at.isoformat(timespec="seconds") if r.created_at else None,
+                    }
+                    for r in rows
+                ],
+            }
+            if dry_run:
+                return result
+            session.execute(
+                delete(PgAnnotation).where(PgAnnotation.run_id == run.id, PgAnnotation.annotator_token == token)
+            )
+            info = copy.deepcopy(run.info or {})
+            (info.get("tokens") or {}).pop(token, None)
+            run.info = info
+            self._store_progress(session, run)
+            session.commit()
+            logger.info(f"{location}: deleted {len(rows)} rows of session {session_id}")
+        return result
 
     def summary(self) -> list[dict]:
         out = []

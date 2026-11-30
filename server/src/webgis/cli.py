@@ -156,5 +156,43 @@ def annotations():
     console.print(table)
 
 
+
+@app.command("delete-session")
+def delete_session(
+    case_study: str,
+    session_id: str,
+    yes: bool = typer.Option(False, "--yes", help="Delete; without it only the rows are listed."),
+):
+    """Delete all annotations of one session (the export's session_id) in a case study; Postgres mode.
+
+    Lists the session's rows first; deletes only with --yes.
+    """
+    if settings.db_mode != "postgres":
+        console.print("[red]delete-session needs DB_MODE=postgres[/red]")
+        raise typer.Exit(1)
+    from webgis.storage import get_store
+
+    store = get_store(settings)
+    try:
+        found = store.delete_session(case_study, session_id, dry_run=True)
+    except (KeyError, ValueError) as exc:
+        console.print(f"[red]{exc.args[0]}[/red]")
+        raise typer.Exit(1)
+    rows = found["rows"]
+    table = Table(title=f"{case_study} / {session_id} / participant {found['participant']}")
+    for col in ("ppitem_id", "platform_id", "status", "skipped_reason", "created_at"):
+        table.add_column(col)
+    for r in rows:
+        table.add_row(*(str(r[c]) if r[c] is not None else "-" for c in
+                        ("ppitem_id", "platform_id", "status", "skipped_reason", "created_at")))
+    console.print(table)
+    claims = sum(1 for r in rows if r["status"] == "claimed")
+    console.print(f"{len(rows)} rows ({claims} claims)")
+    if not yes:
+        console.print("dry run: nothing deleted (add --yes)")
+        return
+    store.delete_session(case_study, session_id, dry_run=False)
+    console.print(f"[green]deleted {len(rows)} rows[/green]")
+
 if __name__ == "__main__":
     app()
