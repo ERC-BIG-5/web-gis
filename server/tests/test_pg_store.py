@@ -203,6 +203,8 @@ def test_features_after_session_closed(store):
     assert props["nature_text"] is True and props["nature_terms_text"] == ["tree"]
     assert props["ces"] == ["scientific"]
     assert props["id"] == str(props["ppitem_id"])
+    assert [f["geometry"]["coordinates"] for f in fc["features"]] == [
+        [2.0, 42.0], [2.0, 43.0], [2.0, 44.0]]
 
 
 def test_flow_done_back_and_summary(store):
