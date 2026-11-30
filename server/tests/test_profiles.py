@@ -277,3 +277,13 @@ def test_back_on_generic_location_returns_data(tmp_path):
     client.post(f"/session/{sid}/validate", json={"feature_id": fid, **payload, "comment": "c"})
     body = client.post(f"/session/{sid}/back").json()
     assert body["previous"] == {**payload, "comment": "c", "skipped_reason": None}
+
+
+def test_ces_image_name_is_always_jpg():
+    """Images are downloaded as <stem>.jpg whatever the url_o extension (flickr png originals)."""
+    from webgis.profiles.ces import _feature_properties
+
+    props = _feature_properties({"id": "1", "url_o": "http://x/53834803843_6d8f6e8b39_o.png"}, {}, {})
+    assert props["image_name"] == "53834803843_6d8f6e8b39_o.jpg"
+    assert _feature_properties({"id": "2", "url_o": "http://x/a_o.jpg"}, {}, {})["image_name"] == "a_o.jpg"
+    assert _feature_properties({"id": "3"}, {}, {})["image_name"] is None

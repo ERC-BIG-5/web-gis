@@ -204,7 +204,8 @@ def _feature_properties(input, suggestions, cfg):
     """Feature properties of a flickr-style task input (Postgres store)."""
     props = {
         "id": input.get("id"),
-        "image_name": Path(input["url_o"]).name if input.get("url_o") else None,
+        # the downloader stores every image as <stem>.jpg, also flickr png originals
+        "image_name": f"{Path(input['url_o']).stem}.jpg" if input.get("url_o") else None,
         "text": f"{input.get('title') or ''}\n{input.get('description') or ''}",
         "tags": input.get("tags"),
     }
