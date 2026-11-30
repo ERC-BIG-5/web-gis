@@ -19,6 +19,10 @@ const locationWrong = ref(false)
 const indoorContent = ref(false)
 const skipOpen = ref(false)
 const lightbox = ref(false)
+const rotation = ref(0) // degrees, 0 | 90 | 180 | 270
+const natural = ref(null) // {w, h} of the loaded panel image
+const boxEl = ref(null)
+const view = ref({ w: window.innerWidth, h: window.innerHeight, box: 0 })
 const imgFailed = ref(false)
 const imgLoaded = ref(false)
 const panelEl = ref(null) // the scrollable sidebar
@@ -75,6 +79,48 @@ function imgUrl(maxSide) {
 const panelImg = computed(() => imgUrl(900))
 const fullImg = computed(() => imgUrl(1600))
 
+// ---- rotation / fit ------------------------------------------------------
+function measure() {
+  view.value = { w: window.innerWidth, h: window.innerHeight, box: boxEl.value?.clientWidth || 0 }
+}
+function onImgLoad(e) {
+  natural.value = { w: e.target.naturalWidth, h: e.target.naturalHeight }
+  imgLoaded.value = true
+  measure()
+}
+function rotate() {
+  rotation.value = (rotation.value + 90) % 360
+  measure()
+}
+// size of the image (unrotated w/h) and of its rotated bounding box (bw/bh),
+// scaled so the rotated box fits availW x availH
+function fitSize(availW, availH) {
+  const n = natural.value
+  if (!n || !availW || !availH) return null
+  const quarter = rotation.value % 180 !== 0
+  const bw = quarter ? n.h : n.w
+  const bh = quarter ? n.w : n.h
+  const s = Math.min(availW / bw, availH / bh)
+  return { w: n.w * s, h: n.h * s, bw: bw * s, bh: bh * s }
+}
+function fittedStyle(f) {
+  return {
+    width: `${f.w}px`,
+    height: `${f.h}px`,
+    maxWidth: 'none',
+    maxHeight: 'none',
+    flexShrink: 0,
+    transform: `rotate(${rotation.value}deg)`,
+  }
+}
+const panelFit = computed(() => (rotation.value ? fitSize(view.value.box, view.value.h * 0.44) : null))
+const panelImgStyle = computed(() => (panelFit.value ? fittedStyle(panelFit.value) : {}))
+const panelBoxStyle = computed(() => (panelFit.value ? { height: `${panelFit.value.bh}px` } : {}))
+const lightboxImgStyle = computed(() => {
+  const f = fitSize(view.value.w * 0.96, view.value.h * 0.96)
+  return f ? fittedStyle(f) : {}
+})
+
 // ---- flow ----------------------------------------------------------------
 function resetForm() {
   judgments.value = {}
@@ -84,6 +130,8 @@ function resetForm() {
   indoorContent.value = false
   skipOpen.value = false
   lightbox.value = false
+  rotation.value = 0
+  natural.value = null
   imgFailed.value = false
   imgLoaded.value = false
   postStart = Date.now()
@@ -241,10 +289,12 @@ function onKey(e) {
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('resize', measure)
   loadNext()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', measure)
   if (timerId) clearInterval(timerId)
 })
 
@@ -288,8 +338,10 @@ const pct = computed(() => {
     <template v-else-if="current">
       <div class="post">
         <div
+          ref="boxEl"
           class="img-box"
           :class="{ loading: !imgLoaded && !imgFailed }"
+          :style="panelBoxStyle"
           @click="imgLoaded && (lightbox = true)"
         >
           <img
@@ -297,10 +349,12 @@ const pct = computed(() => {
             :key="current.feature_id"
             :src="panelImg"
             :class="{ shown: imgLoaded }"
+            :style="panelImgStyle"
             alt=""
-            @load="imgLoaded = true"
+            @load="onImgLoad"
             @error="imgFailed = true"
           />
+          <button v-if="imgLoaded" class="rotate-btn" title="Rotate" @click.stop="rotate">⟳</button>
           <div v-if="!imgLoaded && !imgFailed" class="img-loading" aria-live="polite">
             <span class="spinner"></span>
             Loading image…
@@ -413,7 +467,8 @@ const pct = computed(() => {
 
     <!-- lightbox -->
     <div v-if="lightbox" class="lightbox" @click="lightbox = false">
-      <img :src="fullImg" alt="" />
+      <img :src="fullImg" :style="lightboxImgStyle" alt="" />
+      <button class="rotate-btn lightbox-rotate" title="Rotate" @click.stop="rotate">⟳</button>
     </div>
 
   </div>
@@ -547,6 +602,33 @@ const pct = computed(() => {
   color: #fff;
   border-radius: 4px;
   padding: 2px 6px;
+}
+.rotate-btn {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 18px;
+  line-height: 32px;
+  cursor: pointer;
+  z-index: 1;
+}
+.rotate-btn:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+.lightbox-rotate {
+  right: 16px;
+  top: 16px;
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+  line-height: 44px;
 }
 .post-text {
   margin: 0;
