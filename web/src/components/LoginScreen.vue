@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { httpError, withPrefix } from '../httpError.js'
 
 const emit = defineEmits(['start', 'browse'])
 
@@ -34,15 +35,11 @@ async function start() {
     })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(
-        res.status === 503
-          ? 'Loading tasks, please try again in a moment.'
-          : (body?.detail ?? `HTTP ${res.status}`),
-      )
+      throw httpError(res, body)
     }
     emit('start', await res.json())
   } catch (e) {
-    error.value = `could not start session: ${e.message}`
+    error.value = withPrefix('could not start session', e)
   } finally {
     busy.value = false
   }

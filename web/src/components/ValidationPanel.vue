@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { httpError, withPrefix } from '../httpError.js'
 
 const props = defineProps({
   session: { type: Object, required: true }, // {session_id, target, ces_values, ...}
@@ -11,17 +12,6 @@ const progress = ref(null)
 const doneAll = ref(false)
 const loadingNext = ref(false)
 const error = ref('')
-
-// 503 = the task list of this city is still loading for the first time
-const BUSY_MSG = 'Loading tasks, please try again in a moment.'
-function httpError(res, body) {
-  if (res.status === 503) return BUSY_MSG
-  return body?.detail ?? `HTTP ${res.status}`
-}
-// the busy message stands alone, other errors get their prefix
-function withPrefix(prefix, e) {
-  return e.message === BUSY_MSG ? BUSY_MSG : `${prefix}: ${e.message}`
-}
 
 const judgments = ref({}) // ces key -> true | false
 const comment = ref('')
@@ -108,7 +98,7 @@ async function loadNext() {
     const res = await fetch(`session/${props.session.session_id}/next`)
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(httpError(res, body))
+      throw httpError(res, body)
     }
     const data = await res.json()
     progress.value = data.progress
@@ -143,7 +133,7 @@ async function goBack() {
     const res = await fetch(`session/${props.session.session_id}/back`, { method: 'POST' })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(httpError(res, body))
+      throw httpError(res, body)
     }
     const data = await res.json()
     progress.value = data.progress
@@ -198,7 +188,7 @@ async function submit(payloadExtra) {
     })
     if (!res.ok) {
       const body = await res.json().catch(() => null)
-      throw new Error(httpError(res, body))
+      throw httpError(res, body)
     }
     const data = await res.json()
     progress.value = data.progress
