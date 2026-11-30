@@ -344,7 +344,7 @@ class PgStore:
                     token,
                     ppitem_id,
                     data,
-                    self._token_info(run, token).get("participant") or token,
+                    self._token_info(run, token).get("participant") or _pseudonym(token),
                     comment=sub.comment,
                     skipped_reason=sub.skipped_reason,
                     elapsed_ms=elapsed,
