@@ -35,6 +35,14 @@ def test_defaults_derive_from_data_root(monkeypatch, tmp_path):
     assert s.port == 8955 and s.base_path == ""
 
 
+def test_env_file_shared_with_big5_databases(tmp_path):
+    """server/.env also holds big5_databases keys (B5_*); Settings ignores them."""
+    env = tmp_path / ".env"
+    env.write_text("DB_MODE=postgres\nB5_DB_BACKEND=postgres\nB5_PG_ENV=.login.env\n")
+    s = Settings(_env_file=env, data_root=tmp_path)
+    assert s.db_mode == "postgres"
+
+
 def test_db_mode_invalid(monkeypatch):
     monkeypatch.setenv("DB_MODE", "mysql")
     with pytest.raises(ValidationError):

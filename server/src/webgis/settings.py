@@ -13,7 +13,8 @@ class Settings(BaseSettings):
     """Runtime config from server/.env (see server/.env.template) or the
     environment. Env vars win over the file."""
 
-    model_config = SettingsConfigDict(env_file=config.SERVER_DIR / ".env")
+    # extra="ignore": the same .env carries big5_databases' keys (B5_DB_BACKEND, B5_PG_ENV)
+    model_config = SettingsConfigDict(env_file=config.SERVER_DIR / ".env", extra="ignore")
 
     host: str = "0.0.0.0"
     port: int = 8955
