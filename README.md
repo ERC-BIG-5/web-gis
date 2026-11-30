@@ -82,7 +82,7 @@ cd server && uv sync --all-extras
 
 - One run per setup. Annotator identity is an anonymous long-lived cookie.
 - A repeat submit by the same token on the same post adds an edit row to the
-  history (sqlite answers 409). `export?history=true` shows all rows.
+  history (sqlite answers 409). `GET /export/{case_study}?history=true` shows all rows.
 - While a city's tasks load, the API answers 503 and the UI shows "Loading
   tasks, please try again in a moment."
 - The startup check logs per city: setup found / number of missing images.
@@ -93,7 +93,7 @@ cd server && uv sync --all-extras
 
 On the VM (`<vm>`): `git pull`, `cd server && uv sync --all-extras`, create
 `server/.env` as above (`IMAGES_DIR=<vm images root>`), copy
-`data/locations.json`, restart the service, check the startup log.
+`data/locations.json`, `sudo systemctl restart web-gis` (as in Deploy below), check the startup log.
 
 ## CLI
 
