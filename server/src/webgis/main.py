@@ -102,7 +102,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/locations")
     def locations():
-        return store.list_locations()
+        """Served locations with their display name (locations.json "title", else the key)."""
+        return [
+            {"key": loc, "title": location_config.get(loc, {}).get("title", loc)}
+            for loc in store.list_locations()
+        ]
 
     @app.get("/evaluate")
     def evaluate(id: str):

@@ -14,7 +14,7 @@ onMounted(async () => {
   try {
     const res = await fetch('locations')
     locations.value = await res.json()
-    caseStudy.value = locations.value[0] ?? ''
+    caseStudy.value = locations.value[0]?.key ?? ''
   } catch (e) {
     error.value = `failed to fetch case studies: ${e.message}`
   }
@@ -45,9 +45,6 @@ async function start() {
   }
 }
 
-function pretty(loc) {
-  return loc.replace(/_/g, ' ')
-}
 </script>
 
 <template>
@@ -62,8 +59,8 @@ function pretty(loc) {
       <label class="field">
         <span>Case study</span>
         <select v-model="caseStudy" :disabled="!locations.length || busy">
-          <option v-for="loc in locations" :key="loc" :value="loc">
-            {{ pretty(loc) }}
+          <option v-for="loc in locations" :key="loc.key" :value="loc.key">
+            {{ loc.title }}
           </option>
         </select>
       </label>

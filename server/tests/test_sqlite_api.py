@@ -182,3 +182,8 @@ def test_token_stored_in_sessions(client, tmp_path):
     with sqlite3.connect(tmp_path / "v.db") as conn:
         rows = conn.execute("SELECT annotator_token FROM sessions").fetchall()
     assert rows == [(token,)]
+
+
+def test_locations_carry_titles(client):
+    """/locations: key plus display name, the "title" of its locations.json block."""
+    assert client.get("/locations").json() == [{"key": CASE, "title": "Test City"}]

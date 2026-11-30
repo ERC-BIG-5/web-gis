@@ -19,6 +19,7 @@ const SESSION_KEY = 'workshopSession'
 
 function onStart(ses) {
   session.value = ses
+  if (!locations.value.length) fetchLocations().catch(() => {}) // header title only
   sessionStorage.setItem(
     SESSION_KEY,
     JSON.stringify({ case_study: ses.case_study, participant: ses.participant }),
@@ -91,7 +92,7 @@ function logout() {
 
 function enterBrowse() {
   mode.value = 'browse'
-  if (!locations.value.length) initBrowse()
+  if (!selected.value) initBrowse()
 }
 
 async function tryResume() {
@@ -191,13 +192,21 @@ const filteredPoints = computed(() => {
   }
 })
 
+// [{key, title}] from /locations; title = display name from locations.json
+async function fetchLocations() {
+  const res = await fetch('locations')
+  locations.value = await res.json()
+}
+
+function titleOf(key) {
+  return locations.value.find((l) => l.key === key)?.title ?? key.replace(/_/g, ' ')
+}
+
 async function initBrowse() {
   try {
-    const res = await fetch('locations')
-    locations.value = await res.json()
-    selected.value = locations.value.includes('the_hague')
-      ? 'the_hague'
-      : (locations.value[0] ?? '')
+    await fetchLocations()
+    const keys = locations.value.map((l) => l.key)
+    selected.value = keys.includes('the_hague') ? 'the_hague' : (keys[0] ?? '')
     if (selected.value) load()
   } catch (e) {
     error.value = `failed to fetch locations: ${e.message}`
@@ -450,7 +459,7 @@ function fitPopup(map, popup) {
           Show validated ({{ doneFC.features.length }})
         </label>
         <div class="who">
-          {{ session.participant }} · {{ session.case_study.replace(/_/g, ' ') }}
+          {{ session.participant }} · {{ titleOf(session.case_study) }}
           <button class="link" @click="logout">exit</button>
         </div>
       </MapView>
@@ -477,7 +486,7 @@ function fitPopup(map, popup) {
     <div class="menu">
       <div class="row">
         <select v-model="selected" :disabled="!locations.length">
-          <option v-for="loc in locations" :key="loc" :value="loc">{{ loc }}</option>
+          <option v-for="loc in locations" :key="loc.key" :value="loc.key">{{ loc.title }}</option>
         </select>
         <button :disabled="!selected || loading" @click="load">
           {{ loading ? 'Loading…' : 'Load' }}

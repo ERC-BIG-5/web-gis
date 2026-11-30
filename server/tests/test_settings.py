@@ -94,5 +94,5 @@ def test_create_app_state_isolated(tmp_path):
     assert ses[1]["ces_values"][0]["short"] == "B"
     assert set(app1.state.location_config) == {"one"}
     assert set(app2.state.location_config) == {"two"}
-    assert TestClient(app1).get("/locations").json() == ["one"]
-    assert TestClient(app2).get("/locations").json() == ["two"]
+    assert TestClient(app1).get("/locations").json() == [{"key": "one", "title": "one"}]
+    assert TestClient(app2).get("/locations").json() == [{"key": "two", "title": "two"}]

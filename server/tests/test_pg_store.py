@@ -295,7 +295,7 @@ def test_pg_unknown_location_404(store, app_client):
     assert r.status_code == 404
     assert c.get("/geo-dataset", params={"location": "nowhere"}).status_code == 404
     assert c.get("/export/nowhere").status_code == 404
-    assert c.get("/locations").json() == ["testcity"]
+    assert c.get("/locations").json() == [{"key": "testcity", "title": "Test City"}]
 
 
 def _order(c, sid, n):
