@@ -1,4 +1,4 @@
-// 503 = the task list of this city is still loading for the first time
+// 503 = busy: the task list of this city is still loading, or (postgres mode) claim contention; Retry-After: 1
 export const BUSY_MSG = 'Loading tasks, please try again in a moment.'
 
 export class BusyError extends Error {
