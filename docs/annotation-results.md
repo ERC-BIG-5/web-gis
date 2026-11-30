@@ -1,0 +1,37 @@
+# Annotation results
+
+## Export
+
+`GET /export/{case_study}` returns all annotations of a case study.
+
+- `format=csv` (default) or `format=json`
+- `history=true`: every row, including edits; otherwise only the current answer per (post, session)
+
+```bash
+curl -s "http://<server>/export/amb?format=csv" -o amb.csv
+```
+
+Columns (CES profile): `case_study, participant, session_id, feature_id, platform_id, post_uid`,
+the answer fields (`nature_elements, location_incorrect, indoor, ces_*`), then
+`comment, skipped_reason, elapsed_ms, created_at`.
+
+- `session_id`: a pseudonym of the annotator token (first 12 hex characters of its sha256)
+- `feature_id`: the ppitem id (Postgres mode)
+- `platform_id`: the Flickr id; `post_uid`: the big5 post uid
+- `created_at`: ISO 8601, seconds resolution
+
+`GET /facilitator/summary` lists the sessions per case study, with their counts.
+
+## Delete a session
+
+Removes test sessions. It runs on the deploy host only (no HTTP endpoint), in Postgres mode:
+
+```bash
+cd server
+.venv/bin/webgis delete-session <case_study> <session_id>         # list the rows, delete nothing
+.venv/bin/webgis delete-session <case_study> <session_id> --yes   # delete them
+```
+
+It deletes all rows of the session (answers, skips, open claims), removes its token from the run
+and recomputes the run's progress. A restart is not needed. If the annotator opens the app again
+with the same cookie, they start from zero.

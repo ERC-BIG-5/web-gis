@@ -83,6 +83,7 @@ cd server && uv sync --all-extras
 - One run per setup. Annotator identity is an anonymous long-lived cookie.
 - A repeat submit by the same token on the same post adds an edit row to the
   history (sqlite answers 409). `GET /export/{case_study}?history=true` shows all rows.
+- Export and deleting test sessions: [docs/annotation-results.md](docs/annotation-results.md).
 - While a city's tasks load, the API answers 503 and the UI shows "Loading
   tasks, please try again in a moment."
 - The startup check logs per city: setup found / number of missing images.
