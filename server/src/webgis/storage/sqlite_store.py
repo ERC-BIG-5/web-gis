@@ -409,6 +409,7 @@ class SqliteStore:
                 participant=r["participant"],
                 session_id=r["session_id"],
                 feature_id=r["feature_id"],
+                platform_id=r["feature_id"],
                 data=_data_from_row(r),
                 comment=r["comment"],
                 skipped_reason=r["skipped_reason"],

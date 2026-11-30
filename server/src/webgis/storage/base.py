@@ -95,6 +95,8 @@ class ExportRow(BaseModel):
     participant: str
     session_id: int | str
     feature_id: str
+    platform_id: str | None = None  # the platform's post id (Flickr id)
+    post_uid: str | None = None     # big5 post uid (Postgres mode only)
     data: dict
     comment: str | None
     skipped_reason: str | None

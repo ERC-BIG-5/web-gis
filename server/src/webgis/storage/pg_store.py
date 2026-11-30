@@ -42,6 +42,14 @@ from webgis.storage.datasets import DEFAULT_TARGET, load_locations, validate_loc
 logger = logging.getLogger(__name__)
 
 
+def _post_ids(task) -> dict:
+    """platform_id (input "id") and post_uid of a task; None for a ppitem no longer in the setup."""
+    if task is None:
+        return {"platform_id": None, "post_uid": None}
+    pid = (task.input or {}).get("id")
+    return {"platform_id": str(pid) if pid is not None else None, "post_uid": task.post_uid}
+
+
 def _pseudonym(token: str) -> str:
     """Public stand-in for an annotator token: the token is the write credential, so export and summary
     show the first 12 hex characters of its sha256 instead."""
@@ -438,12 +446,14 @@ class PgStore:
                 )
             else:
                 rows = list(reversed(ar.current_annotations(session, run)))
+            tasks = self._entry(session, location, setup)["tasks"]
             return [
                 ExportRow(
                     case_study=location,
                     participant=r.annotator,
                     session_id=_pseudonym(r.annotator_token),
                     feature_id=str(r.ppitem_id),
+                    **_post_ids(tasks.get(r.ppitem_id)),
                     data=r.data,
                     comment=r.comment,
                     skipped_reason=r.skipped_reason,

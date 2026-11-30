@@ -128,6 +128,7 @@ def test_export_csv(client):
     assert {"ces_physical_recreation", "ces_experiential_recreation", "ces_scientific"} <= set(rows[0])
     row = rows[0]
     assert row["ces_physical_recreation"] == "agree"
+    assert row["platform_id"] == row["feature_id"] == fid and row["post_uid"] == ""
     assert row["ces_experiential_recreation"] == "disagree"
     assert row["ces_scientific"] == "added"
     assert row["participant"] == "'=cmd"

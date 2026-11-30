@@ -237,7 +237,7 @@ def _judgment_cell(j, key):
 
 def _csv_header(top):
     return (
-        ["case_study", "participant", "session_id", "feature_id",
+        ["case_study", "participant", "session_id", "feature_id", "platform_id", "post_uid",
          "nature_elements", "location_incorrect", "indoor"]
         + [f"ces_{v['key']}" for v in top["ces_values"]]
         + ["comment", "skipped_reason", "elapsed_ms", "created_at"]
@@ -253,6 +253,8 @@ def _csv_row(row: ExportRow, top):
             csv_safe(row.participant),
             row.session_id,
             row.feature_id,
+            row.platform_id or "",
+            row.post_uid or "",
             d.get("nature_elements") or "",
             "yes" if d.get("location_incorrect") else "",
             "yes" if d.get("indoor") else "",
@@ -274,6 +276,8 @@ def _export_record(row: ExportRow):
         "participant": row.participant,
         "session_id": row.session_id,
         "feature_id": row.feature_id,
+        "platform_id": row.platform_id,
+        "post_uid": row.post_uid,
         "nature_elements": d.get("nature_elements"),
         "location_incorrect": bool(d.get("location_incorrect")),
         "indoor": bool(d.get("indoor")),

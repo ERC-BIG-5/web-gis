@@ -43,7 +43,8 @@ def _point_geometry(input):
 
 
 def _csv_header(top):
-    return ["case_study", "participant", "session_id", "feature_id", "data",
+    return ["case_study", "participant", "session_id", "feature_id",
+            "platform_id", "post_uid", "data",
             "comment", "skipped_reason", "elapsed_ms", "created_at"]
 
 
@@ -53,6 +54,8 @@ def _csv_row(row: ExportRow, top):
         csv_safe(row.participant),
         row.session_id,
         row.feature_id,
+        row.platform_id or "",
+        row.post_uid or "",
         csv_safe(json.dumps(row.data)),
         csv_safe(row.comment or ""),
         csv_safe(row.skipped_reason or ""),

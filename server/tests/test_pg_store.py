@@ -232,6 +232,10 @@ def test_target_and_participant_persist(store):
     assert store.next_item(info.session_id, "tok").done is True
     rows = store.export("testcity")
     assert rows[0].participant == "Ana" and rows[0].session_id == _pseudonym("tok")
+    # the Flickr id and post uid travel next to the ppitem feature id
+    task = store._cache["testcity"]["tasks"][int(rows[0].feature_id)]
+    assert rows[0].platform_id == str(task.input["id"]) and rows[0].platform_id.startswith("f")
+    assert rows[0].post_uid == task.post_uid and rows[0].post_uid
     summ = store.summary()
     assert summ[0]["participant"] == "Ana" and summ[0]["target"] == 1
     # an open claim must not turn the participant into the token
