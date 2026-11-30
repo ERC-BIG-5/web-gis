@@ -453,6 +453,7 @@ function fitPopup(map, popup) {
         :done="doneFC"
         :show-done="showDone"
         :highlight-current="true"
+        :dots="true"
       >
         <label class="done-toggle">
           <input v-model="showDone" type="checkbox" />

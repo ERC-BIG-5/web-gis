@@ -45,6 +45,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // draw unclustered points as dots instead of image thumbnails
+  dots: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['point-click', 'cluster-list', 'ready'])
@@ -64,6 +69,8 @@ function setupPoints(m, data) {
   })
 
   addFallbackMarker(m)
+  if (props.dots && !m.hasImage('point-dot')) m.addImage('point-dot', makeClusterIcon('#d97706', 20))
+  const pointIcon = props.dots ? 'point-dot' : ['get', 'image_name']
   if (props.cluster) {
     addClusterIcons(m)
 
@@ -108,7 +115,7 @@ function setupPoints(m, data) {
       },
       spiderLegsAreHidden: useGrid,
       spiderLeavesLayout: {
-        'icon-image': ['get', 'image_name'],
+        'icon-image': pointIcon,
         'icon-size': 1,
         'icon-allow-overlap': true,
         'icon-anchor': 'center',
@@ -154,7 +161,7 @@ function setupPoints(m, data) {
       source: SOURCE_ID,
       filter: ['!', ['has', 'point_count']],
       paint: {
-        'circle-radius': 26,
+        'circle-radius': props.dots ? 16 : 26,
         'circle-color': '#f59e0b',
         'circle-opacity': 0.35,
         'circle-stroke-color': '#d97706',
@@ -169,7 +176,7 @@ function setupPoints(m, data) {
     source: SOURCE_ID,
     filter: ['!', ['has', 'point_count']],
     layout: {
-      'icon-image': ['get', 'image_name'],
+      'icon-image': pointIcon,
       'icon-size': 1,
       'icon-allow-overlap': true,
       'icon-anchor': 'center',
@@ -177,7 +184,7 @@ function setupPoints(m, data) {
       'text-font': ['Noto Sans Bold'],
       'text-size': 14,
       'text-anchor': 'top',
-      'text-offset': [0, 2.4],
+      'text-offset': [0, props.dots ? 1 : 2.4],
       'text-allow-overlap': true,
       'text-letter-spacing': 0.05,
     },
@@ -266,7 +273,7 @@ function registerImageHandler(m, getBaseUrl) {
   m.on('styleimagemissing', async (e) => {
     const id = e.id
     if (!id || m.hasImage(id) || pendingImages.has(id)) return
-    if (id === 'fallback-marker' || id.startsWith('cluster-')) return
+    if (id === 'fallback-marker' || id === 'point-dot' || id.startsWith('cluster-')) return
     pendingImages.add(id)
     try {
       const base = getBaseUrl()
