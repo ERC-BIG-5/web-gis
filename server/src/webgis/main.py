@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import logging
 from io import BytesIO
 from pathlib import Path
 
@@ -60,6 +61,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     images_dir = settings.images_dir
     store = get_store(settings)
     top, location_config = load_locations(settings.locations_path)
+    check = getattr(store, "startup_check", None)
+    if settings.db_mode == "postgres" and check is not None:
+        try:
+            check()
+        except Exception:  # the check only reports; never block startup
+            logging.getLogger(__name__).warning("startup check failed", exc_info=True)
 
     # No interactive API docs: the app has no authentication, so do not advertise routes.
     app = FastAPI(root_path=settings.base_path, docs_url=None, redoc_url=None, openapi_url=None)

@@ -8,6 +8,7 @@ Content-specific feature building lives in the location's Profile.
 
 import copy
 import logging
+import os
 import threading
 from datetime import datetime, timezone
 
@@ -180,6 +181,59 @@ class PgStore:
 
     def _store_progress(self, session, run) -> None:
         run.progress = ar.run_progress(session, run)
+
+    # -- startup check -------------------------------------------------------
+
+    def startup_check(self) -> dict[str, dict]:
+        """Per location: is its annotation setup found, and how many of the setup's
+        images are missing under images_dir/<base_media_path>/orig.
+
+        One pass per city (one directory listing, no per-image stat); logs one line
+        per city (info when fine, warning otherwise). Never raises.
+        """
+        result: dict[str, dict] = {}
+        for location, cfg in self.location_config.items():
+            setup_name = cfg.get("annotation_setup")
+            info = {"setup": location in self._setups, "images": 0, "images_missing": 0}
+            result[location] = info
+            try:
+                if not setup_name:
+                    logger.warning(f"startup check {location}: no annotation_setup configured")
+                    continue
+                if not info["setup"]:
+                    logger.warning(
+                        f"startup check {location}: annotation setup '{setup_name}' not found"
+                    )
+                    continue
+                with self._session() as session:
+                    entry = self._entry(session, location, self._setup(session, location))
+                orig = self.settings.images_dir / cfg.get("base_media_path", location) / "orig"
+                try:
+                    with os.scandir(orig) as it:
+                        present = {e.name for e in it}
+                except OSError:
+                    present = set()
+                missing = 0
+                for pid in entry["order"]:
+                    name = self._feature(location, entry, pid)["properties"].get("image_name")
+                    info["images"] += 1
+                    if not name or name not in present:
+                        missing += 1
+                        logger.debug(f"startup check {location}: missing image {name!r} (ppitem {pid})")
+                info["images_missing"] = missing
+                if missing:
+                    logger.warning(
+                        f"startup check {location}: setup '{setup_name}' ok, "
+                        f"{missing} of {info['images']} images missing in {orig}"
+                    )
+                else:
+                    logger.info(
+                        f"startup check {location}: setup '{setup_name}' ok, "
+                        f"all {info['images']} images present"
+                    )
+            except Exception:
+                logger.warning(f"startup check {location} failed", exc_info=True)
+        return result
 
     # -- Store ---------------------------------------------------------------
 

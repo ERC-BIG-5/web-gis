@@ -394,3 +394,25 @@ def test_pg_summary_counts_claims(store, app_client):
     row = c.get("/facilitator/summary").json()[0]
     assert (row["validated"], row["not_relevant"], row["skipped"], row["claimed"]) == (1, 1, 0, 1)
     assert row["target"] == 2 and row["session_id"] == _token(30)
+
+
+def test_startup_check_logs_missing(make_store, app_client, caplog):
+    import logging
+
+    st = make_store()  # testcity: setup "s", 3 posts img1..3.jpg
+    orig = st.settings.images_dir / "testcity" / "orig"
+    orig.mkdir(parents=True)
+    (orig / "img1.jpg").write_bytes(b"x")
+    (orig / "img2.jpg").write_bytes(b"x")  # img3.jpg missing
+    st.location_config["nosetup"] = {"base_media_path": "nosetup", "profile": "ces",
+                                     "annotation_setup": "does_not_exist"}
+    with caplog.at_level(logging.INFO):
+        result = st.startup_check()
+    assert result["testcity"] == {"setup": True, "images": 3, "images_missing": 1}
+    assert result["nosetup"]["setup"] is False
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("nosetup" in m and "does_not_exist" in m for m in warnings)
+    assert any("testcity" in m and "1 of 3 images missing" in m for m in warnings)
+    # the app still starts with the check enabled
+    c = app_client(st)
+    assert c.get("/locations").status_code == 200
