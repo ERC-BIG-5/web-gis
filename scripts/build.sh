@@ -4,6 +4,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT/web"
+# non-interactive shells (ssh, systemd) may miss the user's uv/uvx install dir
+export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin"
 
 if command -v npm >/dev/null 2>&1; then
     NPM=(npm)

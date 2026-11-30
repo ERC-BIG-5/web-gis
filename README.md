@@ -136,8 +136,14 @@ at `http {}` level, so copy it to `/etc/nginx/conf.d/`.
 Updating on the server:
 
 ```bash
-git pull
-cd server && uv sync && cd ..
+scripts/deploy.sh             # git pull, uv sync, build web/dist, restart, wait for the API
+scripts/deploy.sh --no-pull   # same, for the current checkout
+```
+
+It stops at the first failing step, so a failed build never restarts the service.
+If the deploy files changed:
+
+```bash
 sudo systemctl daemon-reload && sudo systemctl restart web-gis   # if deploy/web-gis.service changed
 sudo nginx -t && sudo systemctl reload nginx                     # if deploy/nginx_* changed
 ```
