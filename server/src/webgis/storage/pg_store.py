@@ -7,6 +7,7 @@ Content-specific feature building lives in the location's Profile.
 """
 
 import copy
+import hashlib
 import logging
 import os
 import threading
@@ -39,6 +40,12 @@ from webgis.storage.base import (
 from webgis.storage.datasets import DEFAULT_TARGET, load_locations, validate_locations
 
 logger = logging.getLogger(__name__)
+
+
+def _pseudonym(token: str) -> str:
+    """Public stand-in for an annotator token: the token is the write credential, so export and summary
+    show the first 12 hex characters of its sha256 instead."""
+    return hashlib.sha256(token.encode()).hexdigest()[:12]
 
 # keys the store adds to the stored data; not handed back to the form
 _STORE_KEYS = ("status", "feature_id")
@@ -435,7 +442,7 @@ class PgStore:
                 ExportRow(
                     case_study=location,
                     participant=r.annotator,
-                    session_id=r.annotator_token,
+                    session_id=_pseudonym(r.annotator_token),
                     feature_id=str(r.ppitem_id),
                     data=r.data,
                     comment=r.comment,
@@ -469,7 +476,7 @@ class PgStore:
                     s = per.setdefault(
                         r.annotator_token,
                         {
-                            "session_id": r.annotator_token,
+                            "session_id": _pseudonym(r.annotator_token),
                             "case_study": location,
                             "participant": None,
                             "validated": 0,
@@ -498,7 +505,7 @@ class PgStore:
                         s["last_activity"] = t
                 for tok, s in per.items():
                     s["participant"] = (
-                        self._token_info(run, tok).get("participant") or s["participant"] or tok
+                        self._token_info(run, tok).get("participant") or s["participant"] or _pseudonym(tok)
                     )
                 out.extend(per.values())
         return out

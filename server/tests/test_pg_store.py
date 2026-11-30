@@ -167,6 +167,12 @@ def _token(n: int) -> str:
     return str(uuid.UUID(int=n, version=4))
 
 
+def _pseudonym(token: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(token.encode()).hexdigest()[:12]
+
+
 def _client(app_client, st, token: str | None):
     from webgis.annotator import COOKIE
 
@@ -225,14 +231,14 @@ def test_target_and_participant_persist(store):
     # a fresh store (restart / second worker) sees the stored target and participant
     assert store.next_item(info.session_id, "tok").done is True
     rows = store.export("testcity")
-    assert rows[0].participant == "Ana" and rows[0].session_id == "tok"
+    assert rows[0].participant == "Ana" and rows[0].session_id == _pseudonym("tok")
     summ = store.summary()
     assert summ[0]["participant"] == "Ana" and summ[0]["target"] == 1
     # an open claim must not turn the participant into the token
     other = store.open_session("testcity", "Bo", None, "tok2")
     store.next_item(other.session_id, "tok2")
     by_token = {s["session_id"]: s for s in store.summary()}
-    assert by_token["tok2"]["participant"] == "Bo" and by_token["tok2"]["claimed"] == 1
+    assert by_token[_pseudonym("tok2")]["participant"] == "Bo" and by_token[_pseudonym("tok2")]["claimed"] == 1
 
 
 # -- HTTP level (real app, injected store) ------------------------------------------------------
@@ -393,7 +399,7 @@ def test_pg_summary_counts_claims(store, app_client):
     c.get(f"/session/{sid}/next")  # the next claim
     row = c.get("/facilitator/summary").json()[0]
     assert (row["validated"], row["not_relevant"], row["skipped"], row["claimed"]) == (1, 1, 0, 1)
-    assert row["target"] == 2 and row["session_id"] == _token(30)
+    assert row["target"] == 2 and row["session_id"] == _pseudonym(_token(30))
 
 
 def test_startup_check_logs_missing(make_store, app_client, caplog):
@@ -416,3 +422,22 @@ def test_startup_check_logs_missing(make_store, app_client, caplog):
     # the app still starts with the check enabled
     c = app_client(st)
     assert c.get("/locations").status_code == 200
+
+
+def test_pg_export_summary_hide_token(store, app_client):
+    tok = _token(40)
+    c = _client(app_client, store, tok)
+    sid = _open(c, "Ana")
+    fid = c.get(f"/session/{sid}/next").json()["feature_id"]
+    assert _validate(c, sid, fid).status_code == 200
+    c.get(f"/session/{sid}/next")  # an open claim as well
+    for params in ({"format": "json"}, {"format": "json", "history": "true"}):
+        r = c.get("/export/testcity", params=params)
+        assert r.status_code == 200 and tok not in r.text
+        assert r.json()[0]["session_id"] == _pseudonym(tok)
+    r = c.get("/facilitator/summary")
+    assert tok not in r.text and r.json()[0]["session_id"] == _pseudonym(tok)
+    # a participant name falls back to the pseudonym, never to the token
+    from webgis.storage import pg_store
+
+    assert len(pg_store._pseudonym(tok)) == 12
