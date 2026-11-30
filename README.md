@@ -91,6 +91,14 @@ cd server && uv sync --all-extras
   `evaluator.not_relevant`; `the_hague` needs `"model"`; `barcelona` needs
   `"ces_format": "short"`.
 
+Before the first upgrade of the database (migration 0031 adds a unique index, one run per
+setup), check old setup runs; expect no rows with `runs > 1` or `with_collection < runs`:
+
+```sql
+SELECT annotation_setup_id, count(*) AS runs, count(ml_collection_id) AS with_collection
+FROM run WHERE annotation_setup_id IS NOT NULL GROUP BY 1;
+```
+
 On the VM (`<vm>`): `git pull`, `cd server && uv sync --all-extras`, create
 `server/.env` as above (`IMAGES_DIR=<vm images root>`), copy
 `data/locations.json`, `sudo systemctl restart web-gis` (as in Deploy below), check the startup log.
