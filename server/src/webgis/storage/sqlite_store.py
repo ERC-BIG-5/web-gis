@@ -414,7 +414,7 @@ class SqliteStore:
                 comment=r["comment"],
                 skipped_reason=r["skipped_reason"],
                 elapsed_ms=r["elapsed_ms"],
-                created_at=r["created_at"],
+                created_at=datetime.fromisoformat(r["created_at"]).isoformat(timespec="seconds"),
             )
             for r in rows
         ]

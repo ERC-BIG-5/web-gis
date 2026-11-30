@@ -236,6 +236,7 @@ def test_target_and_participant_persist(store):
     task = store._cache["testcity"]["tasks"][int(rows[0].feature_id)]
     assert rows[0].platform_id == str(task.input["id"]) and rows[0].platform_id.startswith("f")
     assert rows[0].post_uid == task.post_uid and rows[0].post_uid
+    assert datetime.fromisoformat(rows[0].created_at).microsecond == 0  # seconds resolution
     summ = store.summary()
     assert summ[0]["participant"] == "Ana" and summ[0]["target"] == 1
     # an open claim must not turn the participant into the token

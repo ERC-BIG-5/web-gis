@@ -2,6 +2,7 @@
 
 import csv
 import io
+from datetime import datetime
 
 CASE = "testcity"
 
@@ -129,6 +130,7 @@ def test_export_csv(client):
     row = rows[0]
     assert row["ces_physical_recreation"] == "agree"
     assert row["platform_id"] == row["feature_id"] == fid and row["post_uid"] == ""
+    assert datetime.fromisoformat(row["created_at"]).microsecond == 0  # seconds resolution
     assert row["ces_experiential_recreation"] == "disagree"
     assert row["ces_scientific"] == "added"
     assert row["participant"] == "'=cmd"
