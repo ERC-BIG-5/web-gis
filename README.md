@@ -64,6 +64,37 @@ npm install
 For hot-reload dev: `npm run dev` in `web/` (proxy/CORS may need
 tweaking against the running server).
 
+## Postgres mode
+
+Default is sqlite. For postgres (annotation tasks come from big5_databases
+setups), set in `server/.env` (see `server/.env.template`; fixed at startup):
+
+```
+DB_MODE=postgres
+IMAGES_DIR=<images root>      # contains <base_media_path>/{orig,thumb}/
+B5_DB_BACKEND=postgres
+B5_PG_ENV=<login-file-name>   # file NAME next to big5_databases/.env, not a path
+```
+
+```bash
+cd server && uv sync --all-extras
+```
+
+- One run per setup. Annotator identity is an anonymous long-lived cookie.
+- A repeat submit by the same token on the same post adds an edit row to the
+  history (sqlite answers 409). `export?history=true` shows all rows.
+- While a city's tasks load, the API answers 503 and the UI shows "Loading
+  tasks, please try again in a moment."
+- The startup check logs per city: setup found / number of missing images.
+- `data/locations.json` (gitignored, per host; copy it to the deploy host)
+  needs an `annotation_setup` per city. CES cities need `profile` and
+  `evaluator.not_relevant`; `the_hague` needs `"model"`; `barcelona` needs
+  `"ces_format": "short"`.
+
+On the VM (`<vm>`): `git pull`, `cd server && uv sync --all-extras`, create
+`server/.env` as above (`IMAGES_DIR=<vm images root>`), copy
+`data/locations.json`, restart the service, check the startup log.
+
 ## CLI
 
 Maintenance commands live in `server/src/webgis/cli.py`. They need the
