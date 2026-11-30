@@ -10,7 +10,7 @@
 #
 # Sandbox summary: the process sees a read-only system, an empty home except
 # the project tree and big5_databases (read-only) and the uv-managed Python, and can write only
-# to data/ (validation.db). No capabilities, no privilege escalation, only
+# to data/ (validation.db) and server/data/logs. No capabilities, no privilege escalation, only
 # the syscalls a normal service needs.
 
 [Unit]
@@ -36,6 +36,8 @@ BindReadOnlyPaths=/home/ubuntu/projects/web-gis /home/ubuntu/.local/share/uv/pyt
 # postgres mode: the editable big5_databases dep (pyproject path ../../big5/big5_databases)
 BindReadOnlyPaths=-/home/ubuntu/projects/big5/big5_databases
 BindPaths=/home/ubuntu/projects/web-gis/data
+# tools logging (big5_databases) writes to server/data/logs (root = server/)
+BindPaths=-/home/ubuntu/projects/web-gis/server/data/logs
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectProc=invisible
