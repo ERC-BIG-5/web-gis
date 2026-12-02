@@ -496,3 +496,9 @@ def test_pg_activity(store, app_client):
             "Bo": {"total": {"annotated": 1, "skipped": 0}, "5_min": {"annotated": 1, "skipped": 0}},
         }
     }
+
+
+def test_static_activity_page(store, app_client):
+    r = app_client(store).get("/static/activity")
+    assert r.status_code == 200 and str(r.url).endswith("/static/activity/")
+    assert "../../facilitator/activity" in r.text

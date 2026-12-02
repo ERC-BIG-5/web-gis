@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Annotator activity</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  table { border-collapse: collapse; margin-top: 1rem; }
+  th, td { border: 1px solid #ccc; padding: .3rem .7rem; }
+  td.n { text-align: right; }
+  th { background: #f3f3f3; }
+  #status { color: #666; margin-left: 1rem; }
+</style>
+</head>
+<body>
+<h1>Annotator activity</h1>
+<button id="refresh">Refresh</button><span id="status"></span>
+<table>
+  <thead><tr id="head"></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+const head = document.getElementById("head");
+const rows = document.getElementById("rows");
+const status = document.getElementById("status");
+
+function cell(tr, text, tag = "td", cls = "") {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (cls) el.className = cls;
+  tr.appendChild(el);
+}
+
+async function load() {
+  status.textContent = "loading…";
+  try {
+    const r = await fetch("../../facilitator/activity");
+    if (!r.ok) throw new Error(r.status + " " + r.statusText);
+    const data = await r.json();
+    let win = "";
+    rows.replaceChildren();
+    for (const [study, people] of Object.entries(data)) {
+      const names = Object.keys(people);
+      if (!names.length) {
+        const tr = rows.insertRow();
+        cell(tr, study); cell(tr, "—"); for (let i = 0; i < 4; i++) cell(tr, "0", "td", "n");
+        continue;
+      }
+      for (const name of names) {
+        const p = people[name];
+        win = Object.keys(p).find(k => k !== "total") || win;
+        const tr = rows.insertRow();
+        cell(tr, study); cell(tr, name);
+        cell(tr, p.total.annotated, "td", "n"); cell(tr, p.total.skipped, "td", "n");
+        cell(tr, p[win].annotated, "td", "n"); cell(tr, p[win].skipped, "td", "n");
+      }
+    }
+    const w = win ? win.replace("_", " ") : "last minutes";
+    head.replaceChildren();
+    for (const h of ["case study", "annotator", "annotated", "skipped", `annotated (${w})`, `skipped (${w})`]) cell(head, h, "th");
+    status.textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    status.textContent = "error: " + e.message;
+  }
+}
+
+document.getElementById("refresh").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>

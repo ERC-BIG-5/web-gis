@@ -74,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.store = store
     app.state.location_config = location_config
     app.mount("/images", StaticFiles(directory=images_dir), name="images")
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")
 
     def _error(status: int):
         def handler(request: Request, exc: Exception):
