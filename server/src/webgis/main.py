@@ -223,6 +223,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def facilitator_summary():
         return store.summary()
 
+    @app.get("/facilitator/activity")
+    def facilitator_activity(minutes: int = 5):
+        activity = getattr(store, "activity", None)
+        if activity is None:
+            raise HTTPException(status_code=404, detail="activity needs the postgres store")
+        if minutes < 1:
+            raise HTTPException(status_code=400, detail="minutes must be >= 1")
+        return activity(minutes)
+
     if settings.web_dist is not None and settings.web_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
     return app

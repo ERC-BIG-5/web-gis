@@ -475,3 +475,24 @@ def test_pg_delete_session(store):
         assert "tok2" not in run.info["tokens"] and run.progress["validated"] == 1
     with pytest.raises(KeyError):
         store.delete_session("testcity", sid)
+
+
+def test_pg_activity(store, app_client):
+    c = _client(app_client, store, _token(40))
+    sid = _open(c, "Ana")
+    fid = c.get(f"/session/{sid}/next").json()["feature_id"]
+    assert c.get("/facilitator/activity").json() == {"testcity": {}}  # a claim only
+    _validate(c, sid, fid)
+    fid = c.get(f"/session/{sid}/next").json()["feature_id"]
+    _validate(c, sid, fid, skipped_reason="unclear")
+    c.get(f"/session/{sid}/next")  # an open claim: not counted
+    b = _client(app_client, store, _token(41))
+    sid_b = _open(b, "Bo")
+    _validate(b, sid_b, b.get(f"/session/{sid_b}/next").json()["feature_id"])
+    counts = {"annotated": 1, "skipped": 1}
+    assert c.get("/facilitator/activity").json() == {
+        "testcity": {
+            "Ana": {"total": counts, "5_min": counts},
+            "Bo": {"total": {"annotated": 1, "skipped": 0}, "5_min": {"annotated": 1, "skipped": 0}},
+        }
+    }

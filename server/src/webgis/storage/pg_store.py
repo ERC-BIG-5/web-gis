@@ -11,9 +11,9 @@ import hashlib
 import logging
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 
 from big5_databases.databases import annotation_runs as ar
 from big5_databases.databases.meta_database import MetaDatabase
@@ -571,4 +571,55 @@ class PgStore:
                         self._token_info(run, tok).get("participant") or s["participant"] or _pseudonym(tok)
                     )
                 out.extend(per.values())
+        return out
+
+    def activity(self, minutes: int = 5) -> dict[str, dict]:
+        """Per case study and annotator name: annotated / skipped counts, in total and in the last ``minutes``.
+
+        One query over the current rows (newest per run, ppitem and token, as ``ar.current_annotations``),
+        claims excluded. ``{case_study: {name: {"total": {annotated, skipped}, "<m>_min": {...}}}}``;
+        every configured case study is a key, also without annotations.
+        """
+        A = PgAnnotation
+        rank = func.row_number().over(
+            partition_by=(A.run_id, A.ppitem_id, A.annotator_token),
+            order_by=(A.created_at.desc(), A.id.desc()),
+        )
+        cur = (
+            select(A.run_id, A.annotator, A.status, A.skipped_reason, A.created_at, rank.label("rn"))
+            .where(A.ppitem_id.is_not(None))
+            .subquery()
+        )
+        recent = cur.c.created_at >= datetime.now(timezone.utc) - timedelta(minutes=minutes)
+        skipped = cur.c.skipped_reason.is_not(None)
+
+        def n(cond):
+            return func.count(case((cond, 1)))
+
+        stmt = (
+            select(
+                PgAnnotationSetup.name,
+                cur.c.annotator,
+                n(~skipped),
+                n(skipped),
+                n(~skipped & recent),
+                n(skipped & recent),
+            )
+            .join(PgRun, PgRun.id == cur.c.run_id)
+            .join(PgAnnotationSetup, PgAnnotationSetup.id == PgRun.annotation_setup_id)
+            .where(
+                cur.c.rn == 1,
+                ~cur.c.status.is_not_distinct_from(ar.CLAIM_STATUS),
+                PgAnnotationSetup.name.in_(list(self._by_setup)),
+            )
+            .group_by(PgAnnotationSetup.name, cur.c.annotator)
+            .order_by(PgAnnotationSetup.name, cur.c.annotator)
+        )
+        out: dict[str, dict] = {location: {} for location in sorted(self._setups)}
+        with self._session() as session:
+            for setup_name, name, ann, skp, ann_r, skp_r in session.execute(stmt):
+                out[self._by_setup[setup_name]][name] = {
+                    "total": {"annotated": ann, "skipped": skp},
+                    f"{minutes}_min": {"annotated": ann_r, "skipped": skp_r},
+                }
         return out
