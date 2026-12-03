@@ -25,6 +25,8 @@ const head = document.getElementById("head");
 const rows = document.getElementById("rows");
 const status = document.getElementById("status");
 const minutes = document.getElementById("minutes");
+const qs = new URLSearchParams(location.search);
+if (qs.get("minutes")) minutes.value = qs.get("minutes");
 
 function cell(tr, text, tag = "td", cls = "") {
   const el = document.createElement(tag);
@@ -39,6 +41,8 @@ async function load() {
     const r = await fetch("../../facilitator/activity?minutes=" + encodeURIComponent(minutes.value || 5));
     if (!r.ok) throw new Error(r.status + " " + r.statusText);
     const data = await r.json();
+    qs.set("minutes", minutes.value || 5);
+    history.replaceState(null, "", "?" + qs);
     let win = "";
     rows.replaceChildren();
     for (const [study, people] of Object.entries(data)) {
