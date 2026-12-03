@@ -14,6 +14,7 @@
 </head>
 <body>
 <h1>Annotator activity</h1>
+<label>minutes <input id="minutes" type="number" min="1" value="5" style="width:4rem"></label>
 <button id="refresh">Refresh</button><span id="status"></span>
 <table>
   <thead><tr id="head"></tr></thead>
@@ -23,6 +24,7 @@
 const head = document.getElementById("head");
 const rows = document.getElementById("rows");
 const status = document.getElementById("status");
+const minutes = document.getElementById("minutes");
 
 function cell(tr, text, tag = "td", cls = "") {
   const el = document.createElement(tag);
@@ -34,7 +36,7 @@ function cell(tr, text, tag = "td", cls = "") {
 async function load() {
   status.textContent = "loading…";
   try {
-    const r = await fetch("../../facilitator/activity");
+    const r = await fetch("../../facilitator/activity?minutes=" + encodeURIComponent(minutes.value || 5));
     if (!r.ok) throw new Error(r.status + " " + r.statusText);
     const data = await r.json();
     let win = "";
@@ -65,6 +67,7 @@ async function load() {
 }
 
 document.getElementById("refresh").addEventListener("click", load);
+minutes.addEventListener("keydown", e => { if (e.key === "Enter") load(); });
 load();
 </script>
 </body>
