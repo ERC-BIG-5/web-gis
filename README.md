@@ -111,9 +111,9 @@ optional `cli` dependency group, installed once. From `server/`:
 
 ```bash
 uv sync --extra cli            # once; installs typer into server/.venv
-uv run webgis list-locations   # datasets, config, images per location
-uv run webgis annotations      # validation counts per location
-uv run webgis --help
+.venv/bin/typer main.py run list-locations   # datasets, config, images per location
+.venv/bin/typer main.py run annotations      # validation counts per location
+.venv/bin/typer main.py run --help
 ```
 
 ## Deploy (systemd + nginx)

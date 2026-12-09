@@ -1,7 +1,7 @@
 """Maintenance CLI for the web-gis data folder.
 
     uv sync --extra cli          # once
-    uv run webgis list-locations
+    typer main.py run list-locations   (from server/)
 """
 
 import json

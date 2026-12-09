@@ -28,8 +28,8 @@ Removes test sessions. It runs on the deploy host only (no HTTP endpoint), in Po
 
 ```bash
 cd server
-.venv/bin/webgis delete-session <case_study> <session_id>         # list the rows, delete nothing
-.venv/bin/webgis delete-session <case_study> <session_id> --yes   # delete them
+.venv/bin/typer main.py run delete-session <case_study> <session_id>         # list the rows, delete nothing
+.venv/bin/typer main.py run delete-session <case_study> <session_id> --yes   # delete them
 ```
 
 It deletes all rows of the session (answers, skips, open claims), removes its token from the run

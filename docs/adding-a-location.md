@@ -39,8 +39,8 @@ Restart the server; the config is read once at startup.
 ```bash
 cd server
 uv sync --extra cli            # once
-uv run webgis list-locations
-uv run webgis annotations      # validation counts per location
+.venv/bin/typer main.py run list-locations
+.venv/bin/typer main.py run annotations      # validation counts per location
 ```
 
 Shows, per location, feature counts, whether a config block exists, and
