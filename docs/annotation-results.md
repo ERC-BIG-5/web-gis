@@ -22,16 +22,18 @@ the answer fields (`nature_elements, location_incorrect, indoor, ces_*`), then
 
 `GET /facilitator/summary` lists the sessions per case study, with their counts.
 
-## Delete a session
+## Delete sessions
 
 Removes test sessions. It runs on the deploy host only (no HTTP endpoint), in Postgres mode:
 
 ```bash
 cd server
-.venv/bin/typer main.py run delete-session <case_study> <session_id>         # list the rows, delete nothing
-.venv/bin/typer main.py run delete-session <case_study> <session_id> --yes   # delete them
+.venv/bin/typer main.py run delete-session <case_study>                      # list all sessions, delete nothing
+.venv/bin/typer main.py run delete-session <case_study> --yes                # delete all sessions of the case study
+.venv/bin/typer main.py run delete-session <case_study> <session_id>         # list one session's rows
+.venv/bin/typer main.py run delete-session <case_study> <session_id> --yes   # delete that session
 ```
 
-It deletes all rows of the session (answers, skips, open claims), removes its token from the run
-and recomputes the run's progress. A restart is not needed. If the annotator opens the app again
+It deletes all rows of the session(s) (answers, skips, open claims), removes their tokens from the
+run and recomputes the run's progress. A restart is not needed. If an annotator opens the app again
 with the same cookie, they start from zero.

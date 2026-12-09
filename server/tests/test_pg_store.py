@@ -460,12 +460,12 @@ def test_pg_delete_session(store):
     store.next_item(gone.session_id, "tok2")  # an open claim too
     sid = _pseudonym("tok2")
 
-    dry = store.delete_session("testcity", sid)
-    assert dry["participant"] == "Bo" and len(dry["rows"]) == 2
+    [dry] = store.delete_sessions("testcity", sid)
+    assert dry["session_id"] == sid and dry["participant"] == "Bo" and len(dry["rows"]) == 2
     assert {r["status"] for r in dry["rows"]} >= {"claimed"}
     assert len(store.export("testcity")) == 2  # dry run deletes nothing
 
-    store.delete_session("testcity", sid, dry_run=False)
+    store.delete_sessions("testcity", sid, dry_run=False)
     assert [r.session_id for r in store.export("testcity")] == [_pseudonym("tok")]
     assert {s["session_id"] for s in store.summary()} == {_pseudonym("tok")}
     with store._session() as session:
@@ -474,7 +474,29 @@ def test_pg_delete_session(store):
         run = session.get(PgRun, int(keep.session_id))
         assert "tok2" not in run.info["tokens"] and run.progress["validated"] == 1
     with pytest.raises(KeyError):
-        store.delete_session("testcity", sid)
+        store.delete_sessions("testcity", sid)
+
+
+def test_pg_delete_all_sessions(store):
+    from webgis.storage.base import Submission
+
+    for name, tok in (("Ana", "tok"), ("Bo", "tok2")):
+        s = store.open_session("testcity", name, 2, tok)
+        store.submit(s.session_id, tok, Submission(feature_id=store.next_item(s.session_id, tok).feature_id, data={}))
+
+    dry = store.delete_sessions("testcity")
+    assert {d["participant"] for d in dry} == {"Ana", "Bo"}
+    assert len(store.export("testcity")) == 2  # dry run deletes nothing
+
+    store.delete_sessions("testcity", dry_run=False)
+    assert store.export("testcity") == [] and store.summary() == []
+    with store._session() as session:
+        from big5_databases.databases.pg_ml_models import PgRun
+
+        run = session.get(PgRun, int(s.session_id))
+        assert not (run.info.get("tokens") or {}) and run.progress["validated"] == 0
+    with pytest.raises(KeyError):
+        store.delete_sessions("testcity")
 
 
 def test_pg_activity(store, app_client):
