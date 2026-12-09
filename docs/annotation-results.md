@@ -11,6 +11,13 @@
 curl -s "http://<server>/export/amb?format=csv" -o amb.csv
 ```
 
+Same output from the CLI (in `server/`):
+
+```bash
+.venv/bin/typer main.py run export amb                  # -> amb_validations.csv
+.venv/bin/typer main.py run export amb --format json --history -o -   # stdout
+```
+
 Columns (CES profile): `case_study, participant, session_id, feature_id, platform_id, post_uid`,
 the answer fields (`nature_elements, location_incorrect, indoor, ces_*`), then
 `comment, skipped_reason, elapsed_ms, created_at`.

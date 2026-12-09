@@ -1,5 +1,3 @@
-import csv
-import io
 import json
 import logging
 from io import BytesIO
@@ -12,6 +10,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from webgis.annotator import ensure_token, read_token
+from webgis.export import render as render_export
 from webgis.profiles import get_profile
 from webgis.settings import Settings
 from webgis.storage import get_store
@@ -198,26 +197,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export(case_study: str, format: str = "csv", history: bool = False):
         _safe_segment(case_study, "case_study")
         rows = store.export(case_study, history)
-        profile = get_profile(location_config.get(case_study, {}).get("profile"))
+        body = render_export(rows, case_study, location_config, top, format)
         if format == "json":
-            return Response(
-                json.dumps([profile.export_record(r) for r in rows], indent=1),
-                media_type="application/json",
-                headers={
-                    "Content-Disposition": f'attachment; filename="{case_study}_validations.json"'
-                },
-            )
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(profile.csv_header(top))
-        for r in rows:
-            writer.writerow(profile.csv_row(r, top))
+            media, ext = "application/json", "json"
+        else:
+            media, ext = "text/csv; charset=utf-8", "csv"
         return Response(
-            "\ufeff" + buf.getvalue(),
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": f'attachment; filename="{case_study}_validations.csv"'
-            },
+            body,
+            media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="{case_study}_validations.{ext}"'},
         )
 
     @app.get("/facilitator/summary")

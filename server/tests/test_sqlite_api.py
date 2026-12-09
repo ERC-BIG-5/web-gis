@@ -190,3 +190,18 @@ def test_token_stored_in_sessions(client, tmp_path):
 def test_locations_carry_titles(client):
     """/locations: key plus display name, the "title" of its locations.json block."""
     assert client.get("/locations").json() == [{"key": CASE, "title": "Test City"}]
+
+
+def test_cli_export_matches_endpoint(client, tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from webgis import cli
+
+    sid = _make_session(client)["session_id"]
+    _validate(client, sid, client.get(f"/session/{sid}/next").json()["feature_id"])
+    monkeypatch.setattr(cli, "settings", client.app.state.settings)
+    for fmt in ("csv", "json"):
+        out = tmp_path / f"x.{fmt}"
+        r = CliRunner().invoke(cli.app, ["export", CASE, "--format", fmt, "-o", str(out)])
+        assert r.exit_code == 0, r.output
+        assert out.read_bytes() == client.get(f"/export/{CASE}?format={fmt}").content

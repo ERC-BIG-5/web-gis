@@ -203,5 +203,34 @@ def delete_session(
     store.delete_sessions(case_study, session_id, dry_run=False)
     console.print(f"[green]deleted {len(rows)} rows of {len(found)} session(s)[/green]")
 
+@app.command()
+def export(
+    case_study: str,
+    fmt: str = typer.Option("csv", "--format", help="csv or json, as the /export endpoint."),
+    history: bool = typer.Option(False, "--history", help="Every recorded decision, not only the current ones."),
+    out: Path = typer.Option(None, "--out", "-o", help="Output file; default <case_study>_validations.<format>; - for stdout."),
+):
+    """Write a case study's annotations to a file, the same content as GET /export/<case_study>."""
+    if fmt not in ("csv", "json"):
+        console.print("[red]--format must be csv or json[/red]")
+        raise typer.Exit(1)
+    from webgis.export import render
+    from webgis.storage import get_store
+    from webgis.storage.datasets import load_locations
+
+    top, location_config = load_locations(settings.locations_path)
+    if case_study not in location_config:
+        console.print(f"[red]unknown case study {case_study}[/red]")
+        raise typer.Exit(1)
+    rows = get_store(settings).export(case_study, history)
+    body = render(rows, case_study, location_config, top, fmt)
+    if str(out) == "-":
+        typer.echo(body, nl=False)
+        return
+    out = out or Path(f"{case_study}_validations.{fmt}")
+    out.write_text(body, encoding="utf-8")
+    console.print(f"{len(rows)} rows -> {out}", highlight=False)
+
+
 if __name__ == "__main__":
     app()
