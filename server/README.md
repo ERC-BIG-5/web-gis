@@ -44,6 +44,14 @@ Session endpoints identify the annotator by the `webgis_annotator` cookie (set b
 | GET | `/facilitator/summary` | Sessions per case study, with counts |
 | GET | `/facilitator/activity?minutes=5` | Recent activity (Postgres only) |
 
+### HTML pages
+
+Static pages in `src/webgis/static/`, served under `/static/`:
+
+| Path | Description |
+|---|---|
+| `/static/activity/?minutes=5` | `/facilitator/activity` as a table (per case study and annotator), with a minutes field and refresh button |
+
 Errors: `401` bad session/token, `404` unknown location, `409` item not pending,
 `422` invalid data, `503` busy (retry, `Retry-After: 1`).
 
