@@ -11,7 +11,7 @@ uv sync --all-extras
 
 ## Endpoints
 
-All paths are relative to `BASE_PATH`. There is no authentication and no OpenAPI/docs page.
+All paths are relative to `BASE_PATH`. There is no authentication and no OpenAPI page.
 Session endpoints identify the annotator by the `webgis_annotator` cookie (set by `POST /session`).
 
 ### Map / data
@@ -46,10 +46,9 @@ Session endpoints identify the annotator by the `webgis_annotator` cookie (set b
 
 ### HTML pages
 
-Static pages in `src/webgis/static/`, served under `/static/`:
-
 | Path | Description |
 |---|---|
+| `/help` | This README |
 | `/static/activity/?minutes=5` | `/facilitator/activity` as a table (per case study and annotator), with a minutes field and refresh button |
 
 Errors: `401` bad session/token, `404` unknown location, `409` item not pending,

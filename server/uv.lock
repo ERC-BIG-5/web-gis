@@ -57,7 +57,7 @@ wheels = [
 
 [[package]]
 name = "big5-databases"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "../../big5/big5_databases" }
 dependencies = [
     { name = "alembic" },
@@ -113,7 +113,7 @@ requires-dist = [
     { name = "pymdown-extensions", marker = "extra == 'docs'", specifier = ">=10.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.2" },
     { name = "python-dotenv", specifier = ">=1.1.1" },
-    { name = "python-project-tools", extras = ["database", "excel"], git = "https://gitlab.bsc.es/rsoleyma/big5_tools" },
+    { name = "python-project-tools", extras = ["database", "excel"], git = "https://gitlab.bsc.es/rsoleyma/python-project-tools" },
     { name = "pyyaml", specifier = ">=6.0.0" },
     { name = "seaborn", marker = "extra == 'plot'", specifier = ">=0.13.2" },
     { name = "sphinx", marker = "extra == 'dev'", specifier = ">=5.0.0" },
@@ -1298,8 +1298,8 @@ wheels = [
 
 [[package]]
 name = "python-project-tools"
-version = "0.15.2"
-source = { git = "https://gitlab.bsc.es/rsoleyma/big5_tools#169f8c16e02553da5354ab56493d316d6d37d562" }
+version = "0.17.0"
+source = { git = "https://gitlab.bsc.es/rsoleyma/python-project-tools#702fc0479e4d378f1d11dbb89e704ea692d0e1e6" }
 dependencies = [
     { name = "humanize" },
     { name = "levenshtein" },
@@ -1804,6 +1804,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "markdown-it-py" },
     { name = "pillow" },
     { name = "pydantic-settings" },
     { name = "uvicorn" },
@@ -1829,6 +1830,7 @@ dev = [
 requires-dist = [
     { name = "big5-databases", marker = "extra == 'pg'", editable = "../../big5/big5_databases" },
     { name = "fastapi", specifier = ">=0.136.1" },
+    { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "pillow", specifier = ">=12.2.0" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
     { name = "tqdm", marker = "extra == 'cli'", specifier = ">=4.67.1" },

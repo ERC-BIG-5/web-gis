@@ -205,3 +205,12 @@ def test_cli_export_matches_endpoint(client, tmp_path, monkeypatch):
         r = CliRunner().invoke(cli.app, ["export", CASE, "--format", fmt, "-o", str(out)])
         assert r.exit_code == 0, r.output
         assert out.read_bytes() == client.get(f"/export/{CASE}?format={fmt}").content
+
+
+def test_help_serves_the_readme(client):
+    r = client.get("/help")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert "<table>" in r.text
+    assert "/facilitator/activity?minutes=5" in r.text
+    assert 'href="../' not in r.text  # repo-relative links would be dead here

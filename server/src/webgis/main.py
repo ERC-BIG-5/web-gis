@@ -4,13 +4,14 @@ from io import BytesIO
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from webgis.annotator import ensure_token, read_token
 from webgis.export import render as render_export
+from webgis.help import render_help
 from webgis.profiles import get_profile
 from webgis.settings import Settings
 from webgis.storage import get_store
@@ -67,7 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:  # the check only reports; never block startup
             logging.getLogger(__name__).warning("startup check failed", exc_info=True)
 
-    # No interactive API docs: the app has no authentication, so do not advertise routes.
+    # No interactive API docs (the app has no authentication); /help serves the README.
     app = FastAPI(root_path=settings.base_path, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
     app.state.store = store
@@ -107,6 +108,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"key": loc, "title": location_config.get(loc, {}).get("title", loc)}
             for loc in store.list_locations()
         ]
+
+    @app.get("/help", response_class=HTMLResponse)
+    def help_page():
+        return render_help()
 
     @app.get("/evaluate")
     def evaluate(id: str):
